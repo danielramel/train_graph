@@ -478,6 +478,7 @@ export const expandTrainGroups = (trainGroups) => trainGroups.flatMap((group) =>
     const offsetMinutes = group.intervalMinutes * index;
     return {
       ...group,
+      groupId: group.id,
       id: `${group.id}-service-${index + 1}`,
       name: index === 0 ? group.name : `${group.name} ${index + 1}`,
       serviceStartMinute: parseTime(group.timetable[0].arrival) + offsetMinutes,

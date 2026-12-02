@@ -387,6 +387,10 @@ button {
   flex-wrap: wrap;
 }
 
+.timetable-route-actions {
+  align-items: flex-end;
+}
+
 .unit-hint {
   color: #9aa5b4;
   font: 9px 'DM Mono', monospace;
@@ -712,8 +716,9 @@ button {
 
 .train-name-input {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   color: #9aa5b4;
   font: 9px 'DM Mono', monospace;
 }

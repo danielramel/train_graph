@@ -319,7 +319,7 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
             <h2>Group timetable</h2>
             <p>Set the departure, running times, and dwell for each stop.</p>
           </div>
-          <div class="section-actions">
+          <div class="section-actions timetable-route-actions">
             <label class="train-name-input">
               <span>GROUP</span>
               <input id="train-name" data-train-field="name" value="${escapeHtml(activeTrain.name)}" aria-label="Train group name" />

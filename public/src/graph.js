@@ -29,10 +29,11 @@ const toTimelinePoints = (rows, serviceStartMinute) => (
 export const buildTrainGraph = (stations, trains) => {
   const { margin, labelStepMinutes, gridStepMinutes } = DIMENSIONS;
   const totalDistance = stations[stations.length - 1].distance;
+  const groupIds = [...new Set(trains.map((train) => train.groupId ?? train.id))];
 
-  const series = trains.map((train, index) => ({
+  const series = trains.map((train) => ({
     train,
-    color: TRAIN_COLORS[index % TRAIN_COLORS.length],
+    color: TRAIN_COLORS[groupIds.indexOf(train.groupId ?? train.id) % TRAIN_COLORS.length],
     points: toTimelinePoints(
       projectTimetableRows(stations, train),
       train.serviceStartMinute,
