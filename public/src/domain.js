@@ -67,7 +67,7 @@ export const createEstimatedTimetable = (stations, direction, startTime) => {
   const initial = calcStations.map((_, index) => ({
     arrival: startTime,
     run: estimateRunningTime(calcStations, index),
-    dwell: index === 0 || index === calcStations.length - 1 || !calcStations[index].stoppable ? 0 : 1,
+    dwell: 0,
     stop: calcStations[index].stoppable,
   }));
   return recalculateTimetable(initial, 0);

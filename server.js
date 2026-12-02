@@ -8,8 +8,8 @@ const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 const LINES_DIR = path.join(ROOT_DIR, 'lines');
 const PORT = 3000;
+const LINE_ID_PATTERN = /^[a-z0-9-]+(?: [a-z0-9-]+)*$/i;
 
-const LINE_ID_PATTERN = /^[a-z0-9-]+$/;
 const MIME_TYPES = Object.freeze({
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -45,7 +45,6 @@ const readAllLines = async () => {
   const ids = entries
     .filter((file) => file.endsWith('.json'))
     .map((file) => path.basename(file, '.json'))
-    .filter((id) => LINE_ID_PATTERN.test(id))
     .sort();
   const loaded = await Promise.all(ids.map(async (id) => [id, await readLine(id)]));
   return Object.fromEntries(loaded);
@@ -56,10 +55,16 @@ const handleApiRequest = async (request, response, pathname) => {
     return sendJson(response, 200, await readAllLines());
   }
 
-  const match = pathname.match(/^\/api\/lines\/([a-z0-9-]+)$/);
+  const match = pathname.match(/^\/api\/lines\/([^/]+)$/);
   if (!match) return sendJson(response, 404, { error: 'Endpoint not found' });
 
-  const id = match[1];
+  let id;
+  try {
+    id = decodeURIComponent(match[1]);
+  } catch {
+    return sendJson(response, 404, { error: 'Endpoint not found' });
+  }
+  if (!LINE_ID_PATTERN.test(id)) return sendJson(response, 404, { error: 'Endpoint not found' });
 
   if (request.method === 'GET') {
     try {

@@ -462,8 +462,6 @@ const renderTrainGroupDialog = (state) => {
 const renderGraphPanel = (project) => {
   const legendMarkup = `
     <span class="legend-stations"><span class="legend-dot"></span>Stations</span>
-    <span class="legend-endpoint"><span class="legend-origin"></span>Origin</span>
-    <span class="legend-endpoint"><span class="legend-terminus"></span>Terminus</span>
   `;
 
   const services = expandTrainGroups(project.trainGroups);
