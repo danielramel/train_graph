@@ -45,7 +45,6 @@ const renderLinePicker = (lines, loading) => `
     <div class="line-picker-header">
       <div class="eyebrow"><span class="eyebrow-line"></span> PROJECTS</div>
       <h1>Choose a line</h1>
-      <p>Select a line to open it in the workspace.</p>
     </div>
     ${loading
       ? '<div class="empty-state">Loading lines…</div>'
@@ -57,7 +56,6 @@ const renderLinePicker = (lines, loading) => `
           return `
             <article class="line-card">
               <h2>${escapeHtml(project.name)}</h2>
-              <p>Edit line infrastructure, train timetables, and the time–distance graph.</p>
               <div class="line-meta">
                 <span>${project.stations.length} STATIONS</span>
                 <span>${formatNumber(distance)} KM</span>
@@ -180,10 +178,8 @@ const renderInfrastructurePanel = (project) => {
       <div class="section-intro">
         <div>
           <h2>Line infrastructure</h2>
-          <p>Define the stations and operating limits along your route.</p>
         </div>
         <div class="section-actions">
-          <span class="unit-hint">DISTANCE IN KM · SPEED IN KM/H</span>
           <button class="button button-secondary" data-action="add-station"><span>＋</span> Add station</button>
         </div>
       </div>
@@ -206,10 +202,6 @@ const renderInfrastructurePanel = (project) => {
           <span>ORDER</span><span>ROUTE</span><span>KM FROM ORIGIN</span><span>PLATFORMS</span><span>STOP ALLOWED</span><span></span>
         </div>
         <div>${rowsMarkup}</div>
-        <div class="table-footer">
-          <span class="table-footer-note"><span class="info-icon">i</span> Distances are measured from the first station on the line.</span>
-          <span class="station-count">${project.stations.length} STATIONS</span>
-        </div>
       </div>
     </section>
   `;
@@ -243,7 +235,7 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
   const activeTrain = project.trainGroups.find((train) => train.id === selectedTrainGroupId);
 
   const editorMarkup = !activeTrain
-    ? '<div class="empty-state">No train groups scheduled on this line. Click "Add train group" to create one.</div>'
+    ? '<div class="empty-state">No train groups scheduled on this line.</div>'
     : (() => {
       const rows = projectTimetableRows(project.stations, activeTrain);
       const summary = calculateTimetableSummary(rows);
@@ -317,7 +309,6 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
         <div class="section-intro">
           <div>
             <h2>Group timetable</h2>
-            <p>Set the departure, running times, and dwell for each stop.</p>
           </div>
           <div class="section-actions timetable-route-actions">
             <label class="train-name-input">
@@ -351,7 +342,6 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
               <span>min</span>
             </div>
           </label>
-          <span class="group-setting-hint">Changes to this timetable apply to all ${activeTrain.serviceCount} services.</span>
         </div>
         <div class="timetable-summary">
           <div class="summary-item">
@@ -385,10 +375,6 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
             <span>STATION</span><span>ARRIVAL</span><span>DEPARTURE</span><span>RUNNING TIME</span><span>DWELL</span><span>STOPS?</span>
           </div>
           <div>${timetableRowsMarkup}</div>
-          <div class="table-footer">
-            <span class="table-footer-note"><span class="info-icon">i</span> Edit a running time or dwell to update all following events.</span>
-            <span class="station-count">${rows.length} STOPS</span>
-          </div>
         </div>
       `;
     })();
@@ -398,15 +384,10 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
       <div class="section-intro">
         <div>
           <h2>Train groups</h2>
-          <p>Edit one timetable per group; its services repeat at the configured interval.</p>
         </div>
         <button class="button button-primary" data-action="add-train"><span>＋</span> Add train group</button>
       </div>
       ${project.trainGroups.length > 0 ? `<div class="train-list">${trainCards}</div>` : ''}
-      <div class="train-list-footer">
-        <span class="table-footer-note">Each group has one shared route and timetable.</span>
-        <span class="station-count">${project.trainGroups.length} GROUPS · ${project.trainGroups.reduce((total, group) => total + group.serviceCount, 0)} SERVICES</span>
-      </div>
       ${editorMarkup}
     </section>
   `;
@@ -447,7 +428,6 @@ const renderTrainGroupDialog = (state) => {
               </div>
             </label>
           </div>
-          <p class="group-dialog-hint">The total includes the first departure. Every service shares this group’s route and timetable.</p>
           ${state.groupDialogError ? `<p class="group-dialog-error" role="alert">${escapeHtml(state.groupDialogError)}</p>` : ''}
           <div class="group-dialog-actions">
             <button class="button button-secondary" type="button" data-action="close-group-dialog">Cancel</button>
@@ -473,7 +453,6 @@ const renderGraphPanel = (project) => {
       <div class="section-intro graph-intro">
         <div>
           <h2>Train graph</h2>
-          <p>Time–distance diagram across all scheduled train services.</p>
         </div>
         <div class="graph-actions">
           <div class="legend">${legendMarkup}</div>
@@ -545,10 +524,6 @@ const renderWorkspace = (state) => {
           </div>
         </header>
         ${panelMarkup}
-        <footer class="app-footer">
-          <span><span class="keyboard-key">⌘</span><span class="keyboard-key">S</span> Changes are saved automatically</span>
-          <span>RailGraph v2.0 <span class="footer-separator">·</span> Built for clear operations</span>
-        </footer>
       </main>
       ${state.groupDialogOpen ? renderTrainGroupDialog(state) : ''}
     </div>

@@ -391,13 +391,6 @@ button {
   align-items: flex-end;
 }
 
-.unit-hint {
-  color: #9aa5b4;
-  font: 9px 'DM Mono', monospace;
-  letter-spacing: 0.6px;
-  margin-right: 3px;
-}
-
 /* Infrastructure */
 .stats-row {
   display: grid;
@@ -598,36 +591,6 @@ button {
   opacity: 0.25;
 }
 
-.table-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-top: 1px solid #edf0f4;
-  padding: 13px 17px;
-}
-
-.table-footer-note {
-  color: #9ca6b4;
-  font-size: 10px;
-}
-
-.info-icon {
-  width: 14px;
-  height: 14px;
-  border: 1px solid #c7d0da;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  font: 10px Georgia, serif;
-  margin-right: 5px;
-  color: #8995a5;
-}
-
-.station-count {
-  color: #a5afbc;
-  font: 10px 'DM Mono', monospace;
-}
-
 /* Trains & Timetable */
 .train-list {
   display: grid;
@@ -706,14 +669,6 @@ button {
   color: #e67862;
 }
 
-.train-list-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin: -2px 0 22px;
-  padding: 0 2px;
-}
-
 .train-name-input {
   display: flex;
   flex-direction: column;
@@ -765,12 +720,6 @@ button {
 
 .group-setting input:focus {
   border-color: var(--teal);
-}
-
-.group-setting-hint {
-  padding-bottom: 8px;
-  color: #9ca6b4;
-  font-size: 10px;
 }
 
 .train-route-field {
@@ -1035,7 +984,6 @@ button {
   font: 10px 'DM Mono', monospace;
 }
 
-.group-dialog-hint,
 .group-dialog-error {
   margin: 12px 0 0;
   color: var(--muted);
@@ -1099,30 +1047,6 @@ button {
   max-width: none;
 }
 
-/* Footer */
-.app-footer {
-  display: flex;
-  justify-content: space-between;
-  color: #a1aab7;
-  font-size: 10px;
-  padding: 30px 3px 0;
-}
-
-.keyboard-key {
-  border: 1px solid #dbe1e8;
-  background: var(--surface);
-  color: #8b98a8;
-  border-radius: 3px;
-  padding: 2px 4px;
-  font: 9px 'DM Mono', monospace;
-  margin-right: 3px;
-}
-
-.footer-separator {
-  padding: 0 6px;
-  color: #c8ced6;
-}
-
 @media (max-width: 900px) {
   .main-content {
     padding: 0 24px 24px;
@@ -1135,8 +1059,7 @@ button {
   }
 
   .topbar-actions .saved-state,
-  .topbar-meta,
-  .unit-hint {
+  .topbar-meta {
     display: none;
   }
 
@@ -1178,9 +1101,4 @@ button {
     gap: 13px;
   }
 
-
-  .app-footer {
-    gap: 10px;
-    flex-direction: column;
-  }
 }
