@@ -38,8 +38,8 @@ export const buildTrainGraph = (stations, trains) => {
 
   const earliest = Math.min(...series.map(({ points }) => points[0].arrivalMinute));
   const latest = Math.max(...series.map(({ points }) => points[points.length - 1].departureMinute));
-  const startMinutes = Math.floor(earliest / 60) * 60;
-  const finishMinutes = Math.max(startMinutes + 60, Math.ceil(latest / 60) * 60);
+  const startMinutes = Math.floor(earliest / 30) * 30;
+  const finishMinutes = Math.max(startMinutes + 30, Math.ceil(latest / 30) * 30);
   const totalMinutes = finishMinutes - startMinutes;
 
   const width = Math.min(2200, Math.max(1400, margin.left + margin.right + Math.round(totalMinutes * 5)));
