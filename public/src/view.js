@@ -6,7 +6,7 @@ import {
   getTrainStations,
   projectTimetableRows,
 } from './domain.js';
-import { TRAIN_COLORS, buildTrainGraph } from './graph.js';
+import { buildTrainGraph } from './graph.js';
 
 const WORKSPACE_VIEWS = Object.freeze([
   { id: 'infrastructure', icon: '▥', label: 'Infrastructure' },
@@ -210,7 +210,9 @@ const renderInfrastructurePanel = (project) => {
 };
 
 const renderTimetablePanel = (project, selectedTrainId) => {
-  const trainCards = [...project.trains].sort((left, right) => left.id.localeCompare(right.id)).map((train) => {
+  const trainCards = [...project.trains].sort((left, right) => (
+    left.id.localeCompare(right.id, undefined, { numeric: true })
+  )).map((train) => {
     const route = getTrainRoute(project.stations, train);
     const departure = train.timetable[0].arrival;
     const arrival = train.timetable[train.timetable.length - 1].arrival;
@@ -432,12 +434,7 @@ const renderCopyTrainDialog = (state) => {
 };
 
 const renderGraphPanel = (project) => {
-  const legendMarkup = project.trains.map((train, index) => `
-    <span class="legend-train">
-      <span class="legend-line" style="background:${TRAIN_COLORS[index % TRAIN_COLORS.length]}"></span>
-      ${escapeHtml(train.name)}
-    </span>
-  `).join('') + `
+  const legendMarkup = `
     <span class="legend-stations"><span class="legend-dot"></span>Stations</span>
     <span class="legend-endpoint"><span class="legend-origin"></span>Origin</span>
     <span class="legend-endpoint"><span class="legend-terminus"></span>Terminus</span>

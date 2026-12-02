@@ -65,7 +65,10 @@ export const buildTrainGraph = (stations, trains) => {
     return [
       `<line x1="${xPos}" y1="${margin.top}" x2="${xPos}" y2="${margin.top + plotHeight}" stroke="${gridStroke}" stroke-width="${gridStrokeWidth}"/>`,
       isLabelMark
-        ? `<text x="${xPos}" y="${height - 16}" text-anchor="middle" fill="#a4afbc" font-family="DM Mono" font-size="10">${formatTime(minute)}</text>`
+        ? [
+          `<text x="${xPos}" y="${margin.top - 8}" text-anchor="middle" fill="#a4afbc" font-family="DM Mono" font-size="10">${formatTime(minute)}</text>`,
+          `<text x="${xPos}" y="${height - 16}" text-anchor="middle" fill="#a4afbc" font-family="DM Mono" font-size="10">${formatTime(minute)}</text>`,
+        ].join('')
         : '',
     ].join('');
   });

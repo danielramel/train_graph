@@ -1042,18 +1042,12 @@ button {
   flex-wrap: wrap;
 }
 
-.legend-train,
 .legend-stations,
 .legend-endpoint {
   display: inline-flex;
   gap: 6px;
   align-items: center;
   white-space: nowrap;
-}
-
-.legend-line {
-  width: 20px;
-  height: 2px;
 }
 
 .legend-dot {
