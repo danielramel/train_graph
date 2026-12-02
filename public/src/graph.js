@@ -16,10 +16,10 @@ const DIMENSIONS = Object.freeze({
   gridStepMinutes: 5,
 });
 
-const toTimelinePoints = (rows) => (
+const toTimelinePoints = (rows, serviceStartMinute) => (
   rows.reduce((acc, item, index) => {
     const arrivalMinute = index === 0
-      ? parseTime(item.row.arrival)
+      ? serviceStartMinute ?? parseTime(item.row.arrival)
       : acc[index - 1].departureMinute + item.row.run;
     const departureMinute = arrivalMinute + item.row.dwell;
     return [...acc, { ...item, arrivalMinute, departureMinute }];
@@ -33,7 +33,10 @@ export const buildTrainGraph = (stations, trains) => {
   const series = trains.map((train, index) => ({
     train,
     color: TRAIN_COLORS[index % TRAIN_COLORS.length],
-    points: toTimelinePoints(projectTimetableRows(stations, train)),
+    points: toTimelinePoints(
+      projectTimetableRows(stations, train),
+      train.serviceStartMinute,
+    ),
   }));
 
   const earliest = Math.min(...series.map(({ points }) => points[0].arrivalMinute));

@@ -1,4 +1,8 @@
 import { formatTime, parseTime } from './utils.js';
+import {
+  MAX_GROUP_INTERVAL_MINUTES,
+  MAX_GROUP_SERVICES,
+} from './constants.js';
 
 export const getTrainStations = (stations, direction) => (
   direction === -1 ? [...stations].reverse() : stations
@@ -228,7 +232,7 @@ export const addStation = (project, { id, name }) => {
 
   const nextStations = insertAt(project.stations, terminalIndex, newStation);
 
-  const nextTrains = project.trains.map((train) => {
+  const nextTrains = project.trainGroups.map((train) => {
     const oldRoute = getTrainRoute(project.stations, train);
     const nextRoute = getTrainRoute(nextStations, train);
     return {
@@ -243,7 +247,7 @@ export const addStation = (project, { id, name }) => {
     };
   });
 
-  return { ...project, stations: nextStations, trains: nextTrains };
+  return { ...project, stations: nextStations, trainGroups: nextTrains };
 };
 
 export const deleteStation = (project, stationId) => {
@@ -254,7 +258,7 @@ export const deleteStation = (project, stationId) => {
   const previousLastId = project.stations[project.stations.length - 1].id;
   const nextStations = normalizeStationBoundaries(removeAt(project.stations, stationIndex), previousLastId);
 
-  const nextTrains = project.trains.map((train) => {
+  const nextTrains = project.trainGroups.map((train) => {
     const oldRoute = getTrainRoute(project.stations, train);
     let originStationId = train.originStationId;
     let terminusStationId = train.terminusStationId;
@@ -306,7 +310,7 @@ export const deleteStation = (project, stationId) => {
     };
   });
 
-  return { ...project, stations: nextStations, trains: nextTrains };
+  return { ...project, stations: nextStations, trainGroups: nextTrains };
 };
 
 export const updateStation = (project, stationId, patch) => {
@@ -356,7 +360,7 @@ export const updateStation = (project, stationId, patch) => {
       return updatedProject;
     }
 
-    const trains = project.trains.map((train) => {
+    const trains = project.trainGroups.map((train) => {
       const route = getTrainRoute(updatedStations, train);
       const rowIndex = route.findIndex((station) => station.id === stationId);
       if (rowIndex < 0) return train;
@@ -368,7 +372,7 @@ export const updateStation = (project, stationId, patch) => {
         timetable: recalculateTimetable(timetable, rowIndex),
       };
     });
-    return { ...updatedProject, trains };
+    return { ...updatedProject, trainGroups: trains };
   }
 
   const previousLastId = project.stations[project.stations.length - 1].id;
@@ -379,14 +383,14 @@ export const updateStation = (project, stationId, patch) => {
 
   const nextStations = normalizeStationBoundaries(sorted, previousLastId);
 
-  if (project.trains.some((train) => !getRouteBounds(
+  if (project.trainGroups.some((train) => !getRouteBounds(
     nextStations,
     train.direction,
     train.originStationId,
     train.terminusStationId,
   ))) return project;
 
-  const nextTrains = project.trains.map((train) => {
+  const nextTrains = project.trainGroups.map((train) => {
     const oldRoute = getTrainRoute(project.stations, train);
     const nextRoute = getTrainRoute(nextStations, train);
     return {
@@ -401,26 +405,46 @@ export const updateStation = (project, stationId, patch) => {
     };
   });
 
-  return { ...project, stations: nextStations, trains: nextTrains };
+  return { ...project, stations: nextStations, trainGroups: nextTrains };
 };
 
-export const addTrain = (project, { id, name, startTime }) => ({
-  ...project,
-  trains: [
-    ...project.trains,
-    {
-      id,
-      name,
-      direction: 1,
-      originStationId: project.stations[0].id,
-      terminusStationId: project.stations[project.stations.length - 1].id,
-      timetable: createEstimatedTimetable(project.stations, 1, startTime),
-    },
-  ],
-});
+export const addTrainGroup = (project, {
+  id,
+  name,
+  startTime,
+  serviceCount,
+  intervalMinutes,
+}) => {
+  if (typeof name !== 'string' || !name.trim()) throw new TypeError('Train group name is required');
+  if (!Number.isInteger(serviceCount) || serviceCount < 1 || serviceCount > MAX_GROUP_SERVICES) {
+    throw new RangeError(`Train group service count must be between 1 and ${MAX_GROUP_SERVICES}`);
+  }
+  if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1
+    || intervalMinutes > MAX_GROUP_INTERVAL_MINUTES) {
+    throw new RangeError(`Train group interval must be between 1 and ${MAX_GROUP_INTERVAL_MINUTES} minutes`);
+  }
+  parseTime(startTime);
+
+  return {
+    ...project,
+    trainGroups: [
+      ...project.trainGroups,
+      {
+        id,
+        name: name.trim(),
+        direction: 1,
+        originStationId: project.stations[0].id,
+        terminusStationId: project.stations[project.stations.length - 1].id,
+        serviceCount,
+        intervalMinutes,
+        timetable: createEstimatedTimetable(project.stations, 1, startTime),
+      },
+    ],
+  };
+};
 
 export const updateTrainRoute = (project, trainId, originStationId, terminusStationId) => {
-  const train = project.trains.find((item) => item.id === trainId);
+  const train = project.trainGroups.find((item) => item.id === trainId);
   if (!train) return project;
 
   const bounds = getRouteBounds(
@@ -445,47 +469,53 @@ export const updateTrainRoute = (project, trainId, originStationId, terminusStat
   };
   return {
     ...project,
-    trains: project.trains.map((item) => (item.id === trainId ? nextTrain : item)),
+    trainGroups: project.trainGroups.map((item) => (item.id === trainId ? nextTrain : item)),
   };
 };
 
-export const copyTrain = (project, trainId, newId, name, offsetMinutes = 0) => {
-  const source = project.trains.find((train) => train.id === trainId);
-  if (!source) return project;
-  if (!Number.isSafeInteger(offsetMinutes)) {
-    throw new RangeError('Train copy offset must be a safe whole number of minutes');
-  }
-  const copy = {
-    ...source,
-    id: newId,
-    name: name ?? `${source.name} copy`,
-    timetable: source.timetable.map((row) => ({
-      ...row,
-      arrival: formatTime(parseTime(row.arrival) + offsetMinutes),
-    })),
-  };
-  return { ...project, trains: [...project.trains, copy] };
-};
+export const expandTrainGroups = (trainGroups) => trainGroups.flatMap((group) => (
+  Array.from({ length: group.serviceCount }, (_, index) => {
+    const offsetMinutes = group.intervalMinutes * index;
+    return {
+      ...group,
+      id: `${group.id}-service-${index + 1}`,
+      name: index === 0 ? group.name : `${group.name} ${index + 1}`,
+      serviceStartMinute: parseTime(group.timetable[0].arrival) + offsetMinutes,
+      timetable: group.timetable.map((row) => ({
+        ...row,
+        arrival: formatTime(parseTime(row.arrival) + offsetMinutes),
+      })),
+    };
+  })
+));
 
-export const deleteTrain = (project, trainId) => ({
-  ...project,
-  trains: project.trains.filter((train) => train.id !== trainId),
-});
+export const updateTrainGroup = (project, trainId, patch) => {
+  if ('name' in patch && (typeof patch.name !== 'string' || !patch.name.trim())) return project;
+  if ('serviceCount' in patch
+    && (!Number.isInteger(patch.serviceCount) || patch.serviceCount < 1
+      || patch.serviceCount > MAX_GROUP_SERVICES)) return project;
+  if ('intervalMinutes' in patch
+    && (!Number.isInteger(patch.intervalMinutes) || patch.intervalMinutes < 1
+      || patch.intervalMinutes > MAX_GROUP_INTERVAL_MINUTES)) return project;
 
-export const renameTrain = (project, trainId, name) => {
-  const trimmed = name.trim();
-  if (!trimmed) return project;
   return {
     ...project,
-    trains: project.trains.map((train) => (
-      train.id === trainId ? { ...train, name: trimmed } : train
+    trainGroups: project.trainGroups.map((group) => (
+      group.id !== trainId
+        ? group
+        : { ...group, ...patch, ...('name' in patch ? { name: patch.name.trim() } : {}) }
     )),
   };
 };
 
+export const deleteTrainGroup = (project, trainId) => ({
+  ...project,
+  trainGroups: project.trainGroups.filter((train) => train.id !== trainId),
+});
+
 export const reverseTrain = (project, trainId) => ({
   ...project,
-  trains: project.trains.map((train) => {
+  trainGroups: project.trainGroups.map((train) => {
     if (train.id !== trainId) return train;
     const nextDirection = train.direction === 1 ? -1 : 1;
     const count = train.timetable.length;
@@ -515,7 +545,7 @@ export const updateTrainDeparture = (project, trainId, departureTime) => {
   parseTime(departureTime);
   return {
     ...project,
-    trains: project.trains.map((train) => {
+    trainGroups: project.trainGroups.map((train) => {
       if (train.id !== trainId) return train;
       const updated = train.timetable.map((row, index) => (
         index === 0 ? { ...row, arrival: departureTime } : row
@@ -527,7 +557,7 @@ export const updateTrainDeparture = (project, trainId, departureTime) => {
 
 export const updateTimetableRow = (project, trainId, rowIndex, patch) => ({
   ...project,
-  trains: project.trains.map((train) => {
+  trainGroups: project.trainGroups.map((train) => {
     if (train.id !== trainId) return train;
     if (rowIndex < 0 || rowIndex >= train.timetable.length) return train;
 

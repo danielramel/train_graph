@@ -684,22 +684,12 @@ button {
   font: 9px 'DM Mono', monospace;
 }
 
-.train-card-copy,
 .train-card-delete {
   border: 0;
   border-left: 1px solid #edf0f4;
   background: transparent;
   color: #aab4c1;
   font: 9px 'DM Mono', monospace;
-}
-
-.train-card-copy {
-  width: 48px;
-}
-
-.train-card-copy:hover {
-  background: var(--teal-light);
-  color: var(--teal-dark);
 }
 
 .train-card-delete {
@@ -740,6 +730,42 @@ button {
 
 .train-name-input input:focus {
   border-color: var(--teal);
+}
+
+.group-settings {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  margin: -7px 0 20px;
+}
+
+.group-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #9aa5b4;
+  font: 9px 'DM Mono', monospace;
+}
+
+.group-setting input {
+  box-sizing: border-box;
+  width: 82px;
+  border: 1px solid #e1e7ed;
+  border-radius: 4px;
+  padding: 8px 9px;
+  color: var(--ink);
+  outline: 0;
+  font: 11px 'DM Mono', monospace;
+}
+
+.group-setting input:focus {
+  border-color: var(--teal);
+}
+
+.group-setting-hint {
+  padding-bottom: 8px;
+  color: #9ca6b4;
+  font-size: 10px;
 }
 
 .train-route-field {
@@ -917,8 +943,8 @@ button {
   font-size: 12px;
 }
 
-/* Copy train dialog */
-.copy-dialog-backdrop {
+/* Train group dialog */
+.group-dialog-backdrop {
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -928,7 +954,7 @@ button {
   background: rgba(16, 24, 39, 0.48);
 }
 
-.copy-dialog {
+.group-dialog {
   width: min(100%, 440px);
   padding: 24px;
   border: 1px solid var(--line);
@@ -937,31 +963,31 @@ button {
   box-shadow: 0 24px 70px rgba(16, 24, 39, 0.2);
 }
 
-.copy-dialog-header,
-.copy-dialog-actions {
+.group-dialog-header,
+.group-dialog-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.copy-dialog-header {
+.group-dialog-header {
   margin-bottom: 22px;
 }
 
-.copy-dialog-header h2 {
+.group-dialog-header h2 {
   margin: 9px 0 0;
   font-size: 19px;
   letter-spacing: -0.5px;
 }
 
-.copy-dialog-close {
+.group-dialog-close {
   border: 0;
   background: transparent;
   color: #8994a5;
   font-size: 22px;
 }
 
-.copy-dialog-field {
+.group-dialog-field {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -971,7 +997,7 @@ button {
   letter-spacing: 0.4px;
 }
 
-.copy-dialog-field input {
+.group-dialog-field input {
   width: 100%;
   min-width: 0;
   padding: 10px 11px;
@@ -982,41 +1008,41 @@ button {
   font: 12px 'Manrope', sans-serif;
 }
 
-.copy-dialog-field input:focus {
+.group-dialog-field input:focus {
   border-color: var(--teal);
   box-shadow: 0 0 0 2px var(--teal-light);
 }
 
-.copy-dialog-options {
+.group-dialog-options {
   display: flex;
   gap: 14px;
   margin-top: 16px;
 }
 
-.copy-dialog-number {
+.group-dialog-number {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.copy-dialog-number span {
+.group-dialog-number span {
   color: var(--muted);
   font: 10px 'DM Mono', monospace;
 }
 
-.copy-dialog-hint,
-.copy-dialog-error {
+.group-dialog-hint,
+.group-dialog-error {
   margin: 12px 0 0;
   color: var(--muted);
   font-size: 10px;
   line-height: 1.5;
 }
 
-.copy-dialog-error {
+.group-dialog-error {
   color: var(--danger);
 }
 
-.copy-dialog-actions {
+.group-dialog-actions {
   justify-content: flex-end;
   gap: 9px;
   margin-top: 23px;
@@ -1134,6 +1160,10 @@ button {
   .section-actions {
     width: 100%;
     justify-content: space-between;
+  }
+
+  .group-settings {
+    flex-wrap: wrap;
   }
 
   .stats-row {

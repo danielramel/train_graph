@@ -1,23 +1,22 @@
 import { fetchLine, fetchLines, saveLine } from './api.js';
 import {
   addStation,
-  addTrain,
-  copyTrain,
+  addTrainGroup,
   deleteStation,
-  deleteTrain,
-  renameTrain,
+  deleteTrainGroup,
   reverseTrain,
   updateStation,
+  updateTrainGroup,
   updateTrainRoute,
   updateTimetableRow,
   updateTrainDeparture,
 } from './domain.js';
-import { createId, slugify } from './utils.js';
-import { DEFAULT_COPY_OFFSET_MINUTES, MAX_TRAIN_COPIES, renderApp } from './view.js';
+import { createId, parseTime, slugify } from './utils.js';
+import { DEFAULT_GROUP_DEPARTURE, renderApp } from './view.js';
+import { MAX_GROUP_INTERVAL_MINUTES, MAX_GROUP_SERVICES } from './constants.js';
 
 const VALID_VIEWS = Object.freeze(['infrastructure', 'timetable', 'graph']);
 const SAVE_DEBOUNCE_MS = 260;
-const NEW_TRAIN_DEPARTURE = '06:40';
 const DEPARTURE_INPUT_SELECTOR = '[data-train-field="departure"]';
 
 const parseRoute = (search) => {
@@ -42,7 +41,7 @@ const downloadBlob = (blob, filename) => {
 };
 
 const createApp = (root) => {
-  let state = { page: 'picker', lines: [], loading: true };
+  let state = { page: 'picker', lines: [], loading: true, groupDialogOpen: false, groupDialogError: '' };
   let saveTimer = null;
   let projectRevision = 0;
   let saveInProgress = false;
@@ -122,17 +121,17 @@ const createApp = (root) => {
       return;
     }
 
-    const nextSelectedTrainId = nextProject.trains.some((train) => train.id === state.selectedTrainId)
-      ? state.selectedTrainId
-      : nextProject.trains.length > 0
-        ? nextProject.trains[0].id
+    const nextSelectedTrainGroupId = nextProject.trainGroups.some((group) => group.id === state.selectedTrainGroupId)
+      ? state.selectedTrainGroupId
+      : nextProject.trainGroups.length > 0
+        ? nextProject.trainGroups[0].id
         : null;
 
     projectRevision += 1;
     setState((current) => ({
       ...current,
       project: nextProject,
-      selectedTrainId: nextSelectedTrainId,
+      selectedTrainGroupId: nextSelectedTrainGroupId,
     }));
 
     syncChannel?.postMessage({ lineId: state.lineId, project: nextProject });
@@ -171,7 +170,7 @@ const createApp = (root) => {
       lineId: route.lineId,
       view: route.view,
       project: null,
-      selectedTrainId: null,
+      selectedTrainGroupId: null,
       loading: true,
       saveStatus: 'Saved',
       saveError: false,
@@ -185,7 +184,7 @@ const createApp = (root) => {
         lineId: route.lineId,
         view: route.view,
         project,
-        selectedTrainId: project.trains.length > 0 ? project.trains[0].id : null,
+        selectedTrainGroupId: project.trainGroups.length > 0 ? project.trainGroups[0].id : null,
         loading: false,
         saveStatus: 'Saved',
         saveError: false,
@@ -234,63 +233,44 @@ const createApp = (root) => {
     }
 
     if (action === 'add-train') {
-      const id = createId('train');
-      updateProject(
-        (project) => addTrain(project, {
-          id,
-          name: `Train ${project.trains.length + 1}`,
-          startTime: NEW_TRAIN_DEPARTURE,
-        }),
-        () => {
-          setState((current) => ({ ...current, selectedTrainId: id }));
-          const input = root.querySelector('#train-name');
-          input?.focus();
-          input?.select();
-        },
-      );
-      return;
-    }
-
-    if (action === 'select-train') {
-      const trainId = actionEl.closest('[data-train-id]').dataset.trainId;
-      setState((current) => ({ ...current, selectedTrainId: trainId }));
-      return;
-    }
-
-    if (action === 'copy-train') {
-      const sourceId = actionEl.closest('[data-train-id]').dataset.trainId;
       setState((current) => ({
         ...current,
-        copyDialogTrainId: sourceId,
-        copyDialogError: '',
+        groupDialogOpen: true,
+        groupDialogError: '',
       }));
       requestAnimationFrame(() => {
-        const input = root.querySelector('#copy-train-name');
+        const input = root.querySelector('#group-name');
         input?.focus();
         input?.select();
       });
       return;
     }
 
-    if (action === 'close-copy-dialog') {
+    if (action === 'select-train') {
+      const trainId = actionEl.closest('[data-train-id]').dataset.trainId;
+      setState((current) => ({ ...current, selectedTrainGroupId: trainId }));
+      return;
+    }
+
+    if (action === 'close-group-dialog') {
       setState((current) => ({
         ...current,
-        copyDialogTrainId: null,
-        copyDialogError: '',
+        groupDialogOpen: false,
+        groupDialogError: '',
       }));
       return;
     }
 
     if (action === 'delete-train') {
       const trainId = actionEl.closest('[data-train-id]').dataset.trainId;
-      const train = state.project.trains.find((item) => item.id === trainId);
-      if (!train || !window.confirm(`Delete train "${train.name}"?`)) return;
-      updateProject((project) => deleteTrain(project, trainId));
+      const train = state.project.trainGroups.find((item) => item.id === trainId);
+      if (!train || !window.confirm(`Delete group "${train.name}" and its ${train.serviceCount} services?`)) return;
+      updateProject((project) => deleteTrainGroup(project, trainId));
       return;
     }
 
     if (action === 'reverse-train') {
-      updateProject((project) => reverseTrain(project, state.selectedTrainId));
+      updateProject((project) => reverseTrain(project, state.selectedTrainGroupId));
       return;
     }
 
@@ -326,18 +306,28 @@ const createApp = (root) => {
     if (trainInput) {
       const field = trainInput.dataset.trainField;
       if (field === 'name') {
-        updateProject((project) => renameTrain(project, state.selectedTrainId, trainInput.value));
+        updateProject((project) => updateTrainGroup(
+          project,
+          state.selectedTrainGroupId,
+          { name: trainInput.value },
+        ));
       } else if (field === 'originStationId' || field === 'terminusStationId') {
         updateProject((project) => {
-          const train = project.trains.find((item) => item.id === state.selectedTrainId);
+          const train = project.trainGroups.find((item) => item.id === state.selectedTrainGroupId);
           if (!train) return project;
           const originStationId = field === 'originStationId' ? trainInput.value : train.originStationId;
           const terminusStationId = field === 'terminusStationId' ? trainInput.value : train.terminusStationId;
           return updateTrainRoute(project, train.id, originStationId, terminusStationId);
         });
+      } else if (field === 'serviceCount' || field === 'intervalMinutes') {
+        updateProject((project) => updateTrainGroup(
+          project,
+          state.selectedTrainGroupId,
+          { [field]: Number(trainInput.value) },
+        ));
       } else if (field === 'departure') {
         try {
-          updateProject((project) => updateTrainDeparture(project, state.selectedTrainId, trainInput.value));
+          updateProject((project) => updateTrainDeparture(project, state.selectedTrainGroupId, trainInput.value));
         } catch {
           renderState();
         }
@@ -352,66 +342,60 @@ const createApp = (root) => {
       const patch = field === 'stop'
         ? { stop: timetableInput.value === 'true' }
         : { [field]: Number(timetableInput.value) };
-      updateProject((project) => updateTimetableRow(project, state.selectedTrainId, rowIndex, patch));
+      updateProject((project) => updateTimetableRow(project, state.selectedTrainGroupId, rowIndex, patch));
     }
   };
 
   const handleSubmit = (event) => {
-    const form = event.target.closest('[data-form="copy-train"]');
+    const form = event.target.closest('[data-form="train-group"]');
     if (!form) return;
     event.preventDefault();
 
-    const sourceId = form.dataset.trainId;
-    const source = state.project?.trains.find((train) => train.id === sourceId);
-    if (!source) {
-      setState((current) => ({
-        ...current,
-        copyDialogError: 'The selected train could not be found.',
-      }));
-      return;
-    }
-
     const formData = new FormData(form);
     const name = String(formData.get('name') ?? '').trim();
-    const count = Number(formData.get('count'));
-    const offsetMinutes = Number(formData.get('offset'));
-    if (!name || !Number.isInteger(count) || count < 1 || count > MAX_TRAIN_COPIES
-      || !Number.isSafeInteger(offsetMinutes)
-      || !Number.isSafeInteger(offsetMinutes * count)) {
+    const startTime = String(formData.get('startTime') ?? '');
+    const serviceCount = Number(formData.get('serviceCount'));
+    const intervalMinutes = Number(formData.get('intervalMinutes'));
+    try {
+      parseTime(startTime);
+    } catch (error) {
+      setState((current) => ({ ...current, groupDialogError: error.message }));
+      return;
+    }
+    if (!name || !Number.isInteger(serviceCount) || serviceCount < 1 || serviceCount > MAX_GROUP_SERVICES
+      || !Number.isInteger(intervalMinutes) || intervalMinutes < 1
+      || intervalMinutes > MAX_GROUP_INTERVAL_MINUTES) {
       setState((current) => ({
         ...current,
-        copyDialogError: `Enter a name, a whole-minute offset, and a copy count from 1 to ${MAX_TRAIN_COPIES}.`,
+        groupDialogError: `Enter a name, 1–${MAX_GROUP_SERVICES} services, and an interval from 1–${MAX_GROUP_INTERVAL_MINUTES} minutes.`,
       }));
       return;
     }
 
-    const trainIds = Array.from({ length: count }, () => createId('train'));
+    const groupId = createId('group');
     updateProject(
-      (project) => trainIds.reduce(
-        (nextProject, id, index) => copyTrain(
-          nextProject,
-          sourceId,
-          id,
-          index === 0 ? name : `${name} ${index + 2}`,
-          offsetMinutes * (index + 1),
-        ),
-        project,
-      ),
+      (project) => addTrainGroup(project, {
+        id: groupId,
+        name,
+        startTime,
+        serviceCount,
+        intervalMinutes,
+      }),
       () => setState((current) => ({
         ...current,
-        selectedTrainId: trainIds[trainIds.length - 1],
-        copyDialogTrainId: null,
-        copyDialogError: '',
+        selectedTrainGroupId: groupId,
+        groupDialogOpen: false,
+        groupDialogError: '',
       })),
     );
   };
 
   const handleKeydown = (event) => {
-    if (event.key === 'Escape' && state.copyDialogTrainId) {
+    if (event.key === 'Escape' && state.groupDialogOpen) {
       setState((current) => ({
         ...current,
-        copyDialogTrainId: null,
-        copyDialogError: '',
+        groupDialogOpen: false,
+        groupDialogError: '',
       }));
       return;
     }
@@ -425,11 +409,11 @@ const createApp = (root) => {
   root.addEventListener('click', handleClick);
   root.addEventListener('submit', handleSubmit);
   root.addEventListener('click', (event) => {
-    if (event.target.matches('.copy-dialog-backdrop')) {
+    if (event.target.matches('.group-dialog-backdrop')) {
       setState((current) => ({
         ...current,
-        copyDialogTrainId: null,
-        copyDialogError: '',
+        groupDialogOpen: false,
+        groupDialogError: '',
       }));
     }
   });
@@ -450,13 +434,13 @@ const createApp = (root) => {
     ) return;
 
     projectRevision += 1;
-    const selectedTrainId = data.project.trains.some((train) => train.id === state.selectedTrainId)
-      ? state.selectedTrainId
-      : data.project.trains[0]?.id ?? null;
+    const selectedTrainGroupId = data.project.trainGroups.some((group) => group.id === state.selectedTrainGroupId)
+      ? state.selectedTrainGroupId
+      : data.project.trainGroups[0]?.id ?? null;
     setState((current) => ({
       ...current,
       project: data.project,
-      selectedTrainId,
+      selectedTrainGroupId,
     }));
   });
 

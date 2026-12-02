@@ -1,12 +1,18 @@
-import { durationLabel, escapeHtml, formatNumber } from './utils.js';
+import { durationLabel, escapeHtml, formatNumber, formatTime, parseTime } from './utils.js';
 import {
   calculateInfrastructureStats,
   calculateTimetableSummary,
+  expandTrainGroups,
   getTrainRoute,
   getTrainStations,
   projectTimetableRows,
 } from './domain.js';
 import { buildTrainGraph } from './graph.js';
+import {
+  DEFAULT_GROUP_INTERVAL_MINUTES,
+  MAX_GROUP_INTERVAL_MINUTES,
+  MAX_GROUP_SERVICES,
+} from './constants.js';
 
 const WORKSPACE_VIEWS = Object.freeze([
   { id: 'infrastructure', icon: '▥', label: 'Infrastructure' },
@@ -14,8 +20,8 @@ const WORKSPACE_VIEWS = Object.freeze([
   { id: 'graph', icon: '⌁', label: 'Train graph' },
 ]);
 
-export const DEFAULT_COPY_OFFSET_MINUTES = 30;
-export const MAX_TRAIN_COPIES = 100;
+export const DEFAULT_GROUP_DEPARTURE = '06:40';
+export const DEFAULT_GROUP_INTERVAL = DEFAULT_GROUP_INTERVAL_MINUTES;
 
 const renderErrorView = (message) => `
   <main class="error-view">
@@ -209,32 +215,35 @@ const renderInfrastructurePanel = (project) => {
   `;
 };
 
-const renderTimetablePanel = (project, selectedTrainId) => {
-  const trainCards = [...project.trains].sort((left, right) => (
+const renderTimetablePanel = (project, selectedTrainGroupId) => {
+  const trainCards = [...project.trainGroups].sort((left, right) => (
     left.id.localeCompare(right.id, undefined, { numeric: true })
   )).map((train) => {
     const route = getTrainRoute(project.stations, train);
     const departure = train.timetable[0].arrival;
     const arrival = train.timetable[train.timetable.length - 1].arrival;
-    const selected = train.id === selectedTrainId;
+    const lastDeparture = formatTime(
+      parseTime(departure) + (train.serviceCount - 1) * train.intervalMinutes,
+    );
+    const selected = train.id === selectedTrainGroupId;
 
     return `
       <div class="train-card${selected ? ' selected' : ''}" data-train-id="${escapeHtml(train.id)}">
         <button class="train-card-main" data-action="select-train" aria-pressed="${selected}">
           <span class="train-card-code">${escapeHtml(train.name)}</span>
           <span class="train-card-route">${escapeHtml(route[0].name)} → ${escapeHtml(route[route.length - 1].name)}</span>
-          <span class="train-card-meta">${departure} departure · ${arrival} arrival</span>
+          <span class="train-card-meta">${departure}–${lastDeparture} · every ${train.intervalMinutes} min · ${train.serviceCount} services</span>
+          <span class="train-card-meta">Journey ${arrival}</span>
         </button>
-        <button class="train-card-copy" data-action="copy-train" aria-label="Copy ${escapeHtml(train.name)}">Copy</button>
-        <button class="train-card-delete" data-action="delete-train" aria-label="Delete ${escapeHtml(train.name)}">×</button>
+        <button class="train-card-delete" data-action="delete-train" aria-label="Delete group ${escapeHtml(train.name)}">×</button>
       </div>
     `;
   }).join('');
 
-  const activeTrain = project.trains.find((train) => train.id === selectedTrainId);
+  const activeTrain = project.trainGroups.find((train) => train.id === selectedTrainGroupId);
 
   const editorMarkup = !activeTrain
-    ? '<div class="empty-state">No trains scheduled on this line. Click "Add train" to create one.</div>'
+    ? '<div class="empty-state">No train groups scheduled on this line. Click "Add train group" to create one.</div>'
     : (() => {
       const rows = projectTimetableRows(project.stations, activeTrain);
       const summary = calculateTimetableSummary(rows);
@@ -307,13 +316,13 @@ const renderTimetablePanel = (project, selectedTrainId) => {
       return `
         <div class="section-intro">
           <div>
-            <h2>Train timetable</h2>
+            <h2>Group timetable</h2>
             <p>Set the departure, running times, and dwell for each stop.</p>
           </div>
           <div class="section-actions">
             <label class="train-name-input">
-              <span>TRAIN</span>
-              <input id="train-name" data-train-field="name" value="${escapeHtml(activeTrain.name)}" aria-label="Train name" />
+              <span>GROUP</span>
+              <input id="train-name" data-train-field="name" value="${escapeHtml(activeTrain.name)}" aria-label="Train group name" />
             </label>
             <label class="train-route-field">
               <span>ORIGIN</span>
@@ -329,6 +338,20 @@ const renderTimetablePanel = (project, selectedTrainId) => {
             </label>
             <button class="button button-secondary" data-action="reverse-train">⇄ Reverse direction</button>
           </div>
+        </div>
+        <div class="group-settings">
+          <label class="group-setting">
+            <span>SERVICES</span>
+            <input data-train-field="serviceCount" type="number" min="1" max="${MAX_GROUP_SERVICES}" step="1" value="${activeTrain.serviceCount}" aria-label="Total services in group" />
+          </label>
+          <label class="group-setting">
+            <span>INTERVAL</span>
+            <div class="group-dialog-number">
+              <input data-train-field="intervalMinutes" type="number" min="1" max="${MAX_GROUP_INTERVAL_MINUTES}" step="1" value="${activeTrain.intervalMinutes}" aria-label="Minutes between services" />
+              <span>min</span>
+            </div>
+          </label>
+          <span class="group-setting-hint">Changes to this timetable apply to all ${activeTrain.serviceCount} services.</span>
         </div>
         <div class="timetable-summary">
           <div class="summary-item">
@@ -374,58 +397,61 @@ const renderTimetablePanel = (project, selectedTrainId) => {
     <section class="view-panel">
       <div class="section-intro">
         <div>
-          <h2>Trains</h2>
-          <p>Select a train to edit its timetable, or add another service on this route.</p>
+          <h2>Train groups</h2>
+          <p>Edit one timetable per group; its services repeat at the configured interval.</p>
         </div>
-        <button class="button button-primary" data-action="add-train"><span>＋</span> Add train</button>
+        <button class="button button-primary" data-action="add-train"><span>＋</span> Add train group</button>
       </div>
-      ${project.trains.length > 0 ? `<div class="train-list">${trainCards}</div>` : ''}
+      ${project.trainGroups.length > 0 ? `<div class="train-list">${trainCards}</div>` : ''}
       <div class="train-list-footer">
-        <span class="table-footer-note">Each train shares the project route but has its own schedule.</span>
-        <span class="station-count">${project.trains.length} TRAINS</span>
+        <span class="table-footer-note">Each group has one shared route and timetable.</span>
+        <span class="station-count">${project.trainGroups.length} GROUPS · ${project.trainGroups.reduce((total, group) => total + group.serviceCount, 0)} SERVICES</span>
       </div>
       ${editorMarkup}
     </section>
   `;
 };
 
-const renderCopyTrainDialog = (state) => {
-  const source = state.project.trains.find((train) => train.id === state.copyDialogTrainId);
-  if (!source) return '';
-
+const renderTrainGroupDialog = (state) => {
   return `
-    <div class="copy-dialog-backdrop">
-      <section class="copy-dialog" role="dialog" aria-modal="true" aria-labelledby="copy-dialog-title">
-        <div class="copy-dialog-header">
+    <div class="group-dialog-backdrop">
+      <section class="group-dialog" role="dialog" aria-modal="true" aria-labelledby="group-dialog-title">
+        <div class="group-dialog-header">
           <div>
-            <div class="eyebrow"><span class="eyebrow-line"></span> DUPLICATE SERVICE</div>
-            <h2 id="copy-dialog-title">Copy ${escapeHtml(source.name)}</h2>
+            <div class="eyebrow"><span class="eyebrow-line"></span> NEW SERVICE PATTERN</div>
+            <h2 id="group-dialog-title">Create train group</h2>
           </div>
-          <button class="copy-dialog-close" type="button" data-action="close-copy-dialog" aria-label="Close dialog">×</button>
+          <button class="group-dialog-close" type="button" data-action="close-group-dialog" aria-label="Close dialog">×</button>
         </div>
-        <form data-form="copy-train" data-train-id="${escapeHtml(source.id)}">
-          <label class="copy-dialog-field">
-            <span>NEW TRAIN NAME</span>
-            <input id="copy-train-name" name="name" value="${escapeHtml(`${source.name} copy`)}" required maxlength="100" />
+        <form data-form="train-group">
+          <label class="group-dialog-field">
+            <span>TRAIN CODE OR NAME</span>
+            <input id="group-name" name="name" placeholder="Z72E" required maxlength="100" />
           </label>
-          <div class="copy-dialog-options">
-            <label class="copy-dialog-field">
-              <span>TIME OFFSET PER COPY</span>
-              <div class="copy-dialog-number">
-                <input name="offset" type="number" step="1" value="${DEFAULT_COPY_OFFSET_MINUTES}" required />
+          <div class="group-dialog-options">
+            <label class="group-dialog-field">
+              <span>FIRST DEPARTURE</span>
+              <div class="group-dialog-number">
+                <input name="startTime" type="time" value="${DEFAULT_GROUP_DEPARTURE}" required />
+              </div>
+            </label>
+            <label class="group-dialog-field">
+              <span>TOTAL SERVICES</span>
+              <input name="serviceCount" type="number" min="1" max="${MAX_GROUP_SERVICES}" step="1" value="1" required />
+            </label>
+            <label class="group-dialog-field">
+              <span>INTERVAL</span>
+              <div class="group-dialog-number">
+                <input name="intervalMinutes" type="number" min="1" max="${MAX_GROUP_INTERVAL_MINUTES}" step="1" value="${DEFAULT_GROUP_INTERVAL}" required />
                 <span>min</span>
               </div>
             </label>
-            <label class="copy-dialog-field">
-              <span>NUMBER OF COPIES</span>
-              <input name="count" type="number" min="1" max="${MAX_TRAIN_COPIES}" step="1" value="1" required />
-            </label>
           </div>
-          <p class="copy-dialog-hint">Each copy starts one offset later. Names are numbered after the first copy.</p>
-          ${state.copyDialogError ? `<p class="copy-dialog-error" role="alert">${escapeHtml(state.copyDialogError)}</p>` : ''}
-          <div class="copy-dialog-actions">
-            <button class="button button-secondary" type="button" data-action="close-copy-dialog">Cancel</button>
-            <button class="button button-primary" type="submit">Copy train</button>
+          <p class="group-dialog-hint">The total includes the first departure. Every service shares this group’s route and timetable.</p>
+          ${state.groupDialogError ? `<p class="group-dialog-error" role="alert">${escapeHtml(state.groupDialogError)}</p>` : ''}
+          <div class="group-dialog-actions">
+            <button class="button button-secondary" type="button" data-action="close-group-dialog">Cancel</button>
+            <button class="button button-primary" type="submit">Create group</button>
           </div>
         </form>
       </section>
@@ -440,15 +466,16 @@ const renderGraphPanel = (project) => {
     <span class="legend-endpoint"><span class="legend-terminus"></span>Terminus</span>
   `;
 
-  const hasTrains = project.trains.length > 0;
-  const graph = hasTrains ? buildTrainGraph(project.stations, project.trains) : null;
+  const services = expandTrainGroups(project.trainGroups);
+  const hasTrains = services.length > 0;
+  const graph = hasTrains ? buildTrainGraph(project.stations, services) : null;
 
   return `
     <section class="view-panel">
       <div class="section-intro graph-intro">
         <div>
           <h2>Train graph</h2>
-          <p>Time–distance diagram across all scheduled trains.</p>
+          <p>Time–distance diagram across all scheduled train services.</p>
         </div>
         <div class="graph-actions">
           <div class="legend">${legendMarkup}</div>
@@ -463,13 +490,13 @@ const renderGraphPanel = (project) => {
             </div>
           </div>
         `
-        : '<div class="empty-state">Add at least one train to render the time–distance graph.</div>'}
+        : '<div class="empty-state">Add at least one train group to render the time–distance graph.</div>'}
     </section>
   `;
 };
 
 const renderWorkspace = (state) => {
-  const { lineId, view, project, selectedTrainId, saveStatus, saveError } = state;
+  const { lineId, view, project, selectedTrainGroupId, saveStatus, saveError } = state;
   const totalDistance = project.stations[project.stations.length - 1].distance;
 
   const navMarkup = WORKSPACE_VIEWS.map((item) => {
@@ -490,7 +517,7 @@ const renderWorkspace = (state) => {
   const panelMarkup = view === 'infrastructure'
     ? renderInfrastructurePanel(project)
     : view === 'timetable'
-      ? renderTimetablePanel(project, selectedTrainId)
+      ? renderTimetablePanel(project, selectedTrainGroupId)
       : renderGraphPanel(project);
 
   return `
@@ -525,7 +552,7 @@ const renderWorkspace = (state) => {
           <span>RailGraph v2.0 <span class="footer-separator">·</span> Built for clear operations</span>
         </footer>
       </main>
-      ${state.copyDialogTrainId ? renderCopyTrainDialog(state) : ''}
+      ${state.groupDialogOpen ? renderTrainGroupDialog(state) : ''}
     </div>
   `;
 };
