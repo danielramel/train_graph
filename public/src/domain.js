@@ -4,6 +4,25 @@ export const getTrainStations = (stations, direction) => (
   direction === -1 ? [...stations].reverse() : stations
 );
 
+const getRouteBounds = (stations, direction, originStationId, terminusStationId) => {
+  const directedStations = getTrainStations(stations, direction);
+  const originIndex = directedStations.findIndex((station) => station.id === originStationId);
+  const terminusIndex = directedStations.findIndex((station) => station.id === terminusStationId);
+  if (originIndex < 0 || terminusIndex <= originIndex) return null;
+  return { directedStations, originIndex, terminusIndex };
+};
+
+export const getTrainRoute = (stations, train) => {
+  const bounds = getRouteBounds(
+    stations,
+    train.direction,
+    train.originStationId,
+    train.terminusStationId,
+  );
+  if (!bounds) throw new RangeError(`Invalid route for train "${train.id}"`);
+  return bounds.directedStations.slice(bounds.originIndex, bounds.terminusIndex + 1);
+};
+
 export const getCalculationStations = (stations, direction) => {
   if (direction === 1) return stations;
   const reversed = [...stations].reverse();
@@ -51,12 +70,97 @@ export const createEstimatedTimetable = (stations, direction, startTime) => {
 };
 
 export const projectTimetableRows = (stations, train) => (
-  getTrainStations(stations, train.direction).map((station, index) => {
+  getTrainRoute(stations, train).map((station, index) => {
     const row = train.timetable[index];
     const departure = formatTime(parseTime(row.arrival) + row.dwell);
     return { station, row, departure };
   })
 );
+
+const createRouteTimetable = (
+  stations,
+  train,
+  nextRoute,
+  startTime,
+  oldRoute = train ? getTrainRoute(stations, train) : [],
+) => {
+  const oldRowsByStationId = new Map(
+    oldRoute.map((station, index) => [station.id, train.timetable[index]]),
+  );
+  const oldIndicesByStationId = new Map(
+    oldRoute.map((station, index) => [station.id, index]),
+  );
+  const fullRoute = getTrainStations(stations, train?.direction ?? 1);
+  const fullIndicesByStationId = new Map(
+    fullRoute.map((station, index) => [station.id, index]),
+  );
+  const calcStations = getCalculationStations(stations, train?.direction ?? 1);
+  const existingIndexes = nextRoute
+    .map((station, index) => (oldRowsByStationId.has(station.id) ? index : -1))
+    .filter((index) => index >= 0);
+
+  const rows = nextRoute.map((station, index) => {
+    const previous = oldRowsByStationId.get(station.id);
+    const previousIndex = oldIndicesByStationId.get(station.id);
+    const wasBoundary = previousIndex === 0 || previousIndex === oldRoute.length - 1;
+    const isBoundary = index === 0 || index === nextRoute.length - 1;
+    const fullIndex = fullIndicesByStationId.get(station.id);
+    const estimatedRun = index === 0
+      ? 0
+      : estimateRunningTime(calcStations, fullIndex);
+    const defaultDwell = station.stoppable === false ? 0 : 1;
+
+    return {
+      arrival: previous?.arrival ?? '',
+      run: index === 0
+        ? 0
+        : previous && previous.run > 0 && !wasBoundary
+          ? previous.run
+          : estimatedRun,
+      dwell: isBoundary
+        ? 0
+        : previous && !wasBoundary
+          ? previous.dwell
+          : defaultDwell,
+      stop: previous?.stop ?? station.stoppable !== false,
+    };
+  });
+
+  if (existingIndexes.length === 0) {
+    rows[0].arrival = startTime;
+    return recalculateTimetable(rows, 0);
+  }
+
+  let index = 0;
+  while (index < rows.length) {
+    if (rows[index].arrival) {
+      index += 1;
+      continue;
+    }
+
+    const gapStart = index;
+    while (index < rows.length && !rows[index].arrival) index += 1;
+    if (gapStart > 0) {
+      for (let gapIndex = gapStart; gapIndex < index; gapIndex += 1) {
+        rows[gapIndex].arrival = formatTime(
+          parseTime(rows[gapIndex - 1].arrival)
+            + rows[gapIndex - 1].dwell
+            + rows[gapIndex].run,
+        );
+      }
+    } else {
+      for (let gapIndex = index - 1; gapIndex >= gapStart; gapIndex -= 1) {
+        rows[gapIndex].arrival = formatTime(
+          parseTime(rows[gapIndex + 1].arrival)
+            - rows[gapIndex].dwell
+            - rows[gapIndex + 1].run,
+        );
+      }
+    }
+  }
+
+  return rows;
+};
 
 export const calculateInfrastructureStats = (stations) => {
   const totalDistance = stations[stations.length - 1].distance;
@@ -125,22 +229,17 @@ export const addStation = (project, { id, name }) => {
   const nextStations = insertAt(project.stations, terminalIndex, newStation);
 
   const nextTrains = project.trains.map((train) => {
-    const calcStations = getCalculationStations(nextStations, train.direction);
-    const insertIndex = train.direction === 1 ? terminalIndex : 1;
-    const insertedRow = {
-      arrival: train.timetable[insertIndex - 1].arrival,
-      run: estimateRunningTime(calcStations, insertIndex),
-      dwell: 0,
-      stop: true,
-    };
-    const withInserted = insertAt(train.timetable, insertIndex, insertedRow).map((row, index) => (
-      index === insertIndex + 1
-        ? { ...row, run: estimateRunningTime(calcStations, index) }
-        : row
-    ));
+    const oldRoute = getTrainRoute(project.stations, train);
+    const nextRoute = getTrainRoute(nextStations, train);
     return {
       ...train,
-      timetable: recalculateTimetable(withInserted, 0),
+      timetable: createRouteTimetable(
+        nextStations,
+        train,
+        nextRoute,
+        train.timetable[0].arrival,
+        oldRoute,
+      ),
     };
   });
 
@@ -156,18 +255,54 @@ export const deleteStation = (project, stationId) => {
   const nextStations = normalizeStationBoundaries(removeAt(project.stations, stationIndex), previousLastId);
 
   const nextTrains = project.trains.map((train) => {
-    const route = getTrainStations(project.stations, train.direction);
-    const routeIndex = route.findIndex((station) => station.id === stationId);
-    const remaining = removeAt(train.timetable, routeIndex);
-    const calcStations = getCalculationStations(nextStations, train.direction);
-    const normalized = remaining.map((row, index) => ({
-      ...row,
-      run: index === 0 ? 0 : Math.max(1, row.run || estimateRunningTime(calcStations, index)),
-      dwell: index === 0 || index === remaining.length - 1 ? 0 : row.dwell,
-    }));
+    const oldRoute = getTrainRoute(project.stations, train);
+    let originStationId = train.originStationId;
+    let terminusStationId = train.terminusStationId;
+    if (stationId === originStationId) originStationId = oldRoute[1]?.id;
+    if (stationId === terminusStationId) terminusStationId = oldRoute[oldRoute.length - 2]?.id;
+
+    const directedStations = getTrainStations(nextStations, train.direction);
+    let originIndex = directedStations.findIndex((station) => station.id === originStationId);
+    let terminusIndex = directedStations.findIndex((station) => station.id === terminusStationId);
+    if (originIndex === terminusIndex) {
+      if (originIndex > 0) {
+        originStationId = directedStations[originIndex - 1].id;
+      } else if (terminusIndex < directedStations.length - 1) {
+        terminusStationId = directedStations[terminusIndex + 1].id;
+      }
+    }
+
+    let nextRouteBounds = getRouteBounds(
+      nextStations,
+      train.direction,
+      originStationId,
+      terminusStationId,
+    );
+    if (!nextRouteBounds) {
+      originStationId = directedStations[0].id;
+      terminusStationId = directedStations[directedStations.length - 1].id;
+      nextRouteBounds = getRouteBounds(
+        nextStations,
+        train.direction,
+        originStationId,
+        terminusStationId,
+      );
+    }
+    const nextRoute = nextRouteBounds.directedStations.slice(
+      nextRouteBounds.originIndex,
+      nextRouteBounds.terminusIndex + 1,
+    );
     return {
       ...train,
-      timetable: recalculateTimetable(normalized, 0),
+      originStationId,
+      terminusStationId,
+      timetable: createRouteTimetable(
+        nextStations,
+        train,
+        nextRoute,
+        train.timetable[0].arrival,
+        oldRoute,
+      ),
     };
   });
 
@@ -222,8 +357,9 @@ export const updateStation = (project, stationId, patch) => {
     }
 
     const trains = project.trains.map((train) => {
-      const route = getTrainStations(updatedStations, train.direction);
+      const route = getTrainRoute(updatedStations, train);
       const rowIndex = route.findIndex((station) => station.id === stationId);
+      if (rowIndex < 0) return train;
       const timetable = train.timetable.map((row, index) => (
         index === rowIndex ? { ...row, dwell: 0, stop: false } : row
       ));
@@ -243,24 +379,25 @@ export const updateStation = (project, stationId, patch) => {
 
   const nextStations = normalizeStationBoundaries(sorted, previousLastId);
 
+  if (project.trains.some((train) => !getRouteBounds(
+    nextStations,
+    train.direction,
+    train.originStationId,
+    train.terminusStationId,
+  ))) return project;
+
   const nextTrains = project.trains.map((train) => {
-    const previousRoute = getTrainStations(project.stations, train.direction);
-    const rowByStationId = new Map(
-      previousRoute.map((station, index) => [station.id, train.timetable[index]]),
-    );
-    const nextRoute = getTrainStations(nextStations, train.direction);
-    const calcStations = getCalculationStations(nextStations, train.direction);
-    const remapped = nextRoute.map((station, index) => {
-      const row = rowByStationId.get(station.id);
-      return {
-        ...row,
-        run: index === 0 ? 0 : Math.max(1, row.run === 0 ? estimateRunningTime(calcStations, index) : row.run),
-        dwell: index === 0 || index === nextRoute.length - 1 ? 0 : row.dwell,
-      };
-    });
+    const oldRoute = getTrainRoute(project.stations, train);
+    const nextRoute = getTrainRoute(nextStations, train);
     return {
       ...train,
-      timetable: recalculateTimetable(remapped, 0),
+      timetable: createRouteTimetable(
+        nextStations,
+        train,
+        nextRoute,
+        train.timetable[0].arrival,
+        oldRoute,
+      ),
     };
   });
 
@@ -275,10 +412,42 @@ export const addTrain = (project, { id, name, startTime }) => ({
       id,
       name,
       direction: 1,
+      originStationId: project.stations[0].id,
+      terminusStationId: project.stations[project.stations.length - 1].id,
       timetable: createEstimatedTimetable(project.stations, 1, startTime),
     },
   ],
 });
+
+export const updateTrainRoute = (project, trainId, originStationId, terminusStationId) => {
+  const train = project.trains.find((item) => item.id === trainId);
+  if (!train) return project;
+
+  const bounds = getRouteBounds(
+    project.stations,
+    train.direction,
+    originStationId,
+    terminusStationId,
+  );
+  if (!bounds) return project;
+
+  const nextRoute = bounds.directedStations.slice(bounds.originIndex, bounds.terminusIndex + 1);
+  const nextTrain = {
+    ...train,
+    originStationId,
+    terminusStationId,
+    timetable: createRouteTimetable(
+      project.stations,
+      train,
+      nextRoute,
+      train.timetable[0].arrival,
+    ),
+  };
+  return {
+    ...project,
+    trains: project.trains.map((item) => (item.id === trainId ? nextTrain : item)),
+  };
+};
 
 export const copyTrain = (project, trainId, newId, name, offsetMinutes = 0) => {
   const source = project.trains.find((train) => train.id === trainId);
@@ -335,6 +504,8 @@ export const reverseTrain = (project, trainId) => ({
     return {
       ...train,
       direction: nextDirection,
+      originStationId: train.terminusStationId,
+      terminusStationId: train.originStationId,
       timetable: recalculateTimetable(reversedRows, 0),
     };
   }),
@@ -362,7 +533,7 @@ export const updateTimetableRow = (project, trainId, rowIndex, patch) => ({
 
     const isFirst = rowIndex === 0;
     const isLast = rowIndex === train.timetable.length - 1;
-    const station = getTrainStations(project.stations, train.direction)[rowIndex];
+    const station = getTrainRoute(project.stations, train)[rowIndex];
 
     if ('dwell' in patch && (isFirst || isLast || !Number.isInteger(patch.dwell) || patch.dwell < 0)) {
       return train;

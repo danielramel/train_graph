@@ -8,6 +8,7 @@ import {
   renameTrain,
   reverseTrain,
   updateStation,
+  updateTrainRoute,
   updateTimetableRow,
   updateTrainDeparture,
 } from './domain.js';
@@ -326,6 +327,14 @@ const createApp = (root) => {
       const field = trainInput.dataset.trainField;
       if (field === 'name') {
         updateProject((project) => renameTrain(project, state.selectedTrainId, trainInput.value));
+      } else if (field === 'originStationId' || field === 'terminusStationId') {
+        updateProject((project) => {
+          const train = project.trains.find((item) => item.id === state.selectedTrainId);
+          if (!train) return project;
+          const originStationId = field === 'originStationId' ? trainInput.value : train.originStationId;
+          const terminusStationId = field === 'terminusStationId' ? trainInput.value : train.terminusStationId;
+          return updateTrainRoute(project, train.id, originStationId, terminusStationId);
+        });
       } else if (field === 'departure') {
         try {
           updateProject((project) => updateTrainDeparture(project, state.selectedTrainId, trainInput.value));

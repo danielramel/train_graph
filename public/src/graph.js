@@ -102,9 +102,16 @@ export const buildTrainGraph = (stations, trains) => {
       return `${dwellBar}${stopDot}`;
     }).join('');
 
+    const origin = points[0];
+    const terminus = points[points.length - 1];
+    const originMarker = `<path data-endpoint="origin" d="M ${scaleX(origin.arrivalMinute)} ${scaleY(origin.station.distance) - 6} L ${scaleX(origin.arrivalMinute) + 6} ${scaleY(origin.station.distance) + 5} L ${scaleX(origin.arrivalMinute) - 6} ${scaleY(origin.station.distance) + 5} Z" fill="${color}" stroke="#fff" stroke-width="1.5"/>`;
+    const terminusMarker = `<rect data-endpoint="terminus" x="${scaleX(terminus.arrivalMinute) - 5}" y="${scaleY(terminus.station.distance) - 5}" width="10" height="10" rx="1" fill="${color}" stroke="#fff" stroke-width="1.5"/>`;
+
     return [
       `<polyline points="${polylineCoords}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`,
       markers,
+      originMarker,
+      terminusMarker,
     ].join('');
   });
   const trackAxisX = margin.left - 12;

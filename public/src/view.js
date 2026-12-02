@@ -2,6 +2,7 @@ import { durationLabel, escapeHtml, formatNumber } from './utils.js';
 import {
   calculateInfrastructureStats,
   calculateTimetableSummary,
+  getTrainRoute,
   getTrainStations,
   projectTimetableRows,
 } from './domain.js';
@@ -209,8 +210,8 @@ const renderInfrastructurePanel = (project) => {
 };
 
 const renderTimetablePanel = (project, selectedTrainId) => {
-  const trainCards = project.trains.map((train) => {
-    const route = getTrainStations(project.stations, train.direction);
+  const trainCards = [...project.trains].sort((left, right) => left.id.localeCompare(right.id)).map((train) => {
+    const route = getTrainRoute(project.stations, train);
     const departure = train.timetable[0].arrival;
     const arrival = train.timetable[train.timetable.length - 1].arrival;
     const selected = train.id === selectedTrainId;
@@ -235,6 +236,19 @@ const renderTimetablePanel = (project, selectedTrainId) => {
     : (() => {
       const rows = projectTimetableRows(project.stations, activeTrain);
       const summary = calculateTimetableSummary(rows);
+      const directedStations = getTrainStations(project.stations, activeTrain.direction);
+      const originIndex = directedStations.findIndex((station) => station.id === activeTrain.originStationId);
+      const terminusIndex = directedStations.findIndex((station) => station.id === activeTrain.terminusStationId);
+      const originOptions = directedStations.slice(0, terminusIndex).map((station) => `
+        <option value="${escapeHtml(station.id)}" ${station.id === activeTrain.originStationId ? 'selected' : ''}>
+          ${escapeHtml(station.name)}
+        </option>
+      `).join('');
+      const terminusOptions = directedStations.slice(originIndex + 1).map((station) => `
+        <option value="${escapeHtml(station.id)}" ${station.id === activeTrain.terminusStationId ? 'selected' : ''}>
+          ${escapeHtml(station.name)}
+        </option>
+      `).join('');
 
       const timetableRowsMarkup = rows.map(({ station, row, departure }, index) => {
         const isFirst = index === 0;
@@ -298,6 +312,18 @@ const renderTimetablePanel = (project, selectedTrainId) => {
             <label class="train-name-input">
               <span>TRAIN</span>
               <input id="train-name" data-train-field="name" value="${escapeHtml(activeTrain.name)}" aria-label="Train name" />
+            </label>
+            <label class="train-route-field">
+              <span>ORIGIN</span>
+              <select data-train-field="originStationId" aria-label="Train origin">
+                ${originOptions}
+              </select>
+            </label>
+            <label class="train-route-field">
+              <span>TERMINUS</span>
+              <select data-train-field="terminusStationId" aria-label="Train terminus">
+                ${terminusOptions}
+              </select>
             </label>
             <button class="button button-secondary" data-action="reverse-train">⇄ Reverse direction</button>
           </div>
@@ -411,7 +437,11 @@ const renderGraphPanel = (project) => {
       <span class="legend-line" style="background:${TRAIN_COLORS[index % TRAIN_COLORS.length]}"></span>
       ${escapeHtml(train.name)}
     </span>
-  `).join('') + '<span class="legend-stations"><span class="legend-dot"></span>Stations</span>';
+  `).join('') + `
+    <span class="legend-stations"><span class="legend-dot"></span>Stations</span>
+    <span class="legend-endpoint"><span class="legend-origin"></span>Origin</span>
+    <span class="legend-endpoint"><span class="legend-terminus"></span>Terminus</span>
+  `;
 
   const hasTrains = project.trains.length > 0;
   const graph = hasTrains ? buildTrainGraph(project.stations, project.trains) : null;

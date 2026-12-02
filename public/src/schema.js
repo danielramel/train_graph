@@ -69,21 +69,41 @@ const validateTimetableRow = (row, index, stationCount, trainId) => {
   };
 };
 
-const validateTrain = (train, index, stationCount) => {
+const validateTrain = (train, index, stations) => {
   assert(isPlainObject(train), `Train at index ${index} must be an object`);
   assert(isNonEmptyString(train.id), `Train at index ${index} requires a non-empty id`);
   assert(isNonEmptyString(train.name), `Train "${train.id}" requires a non-empty name`);
   assert(train.direction === 1 || train.direction === -1,
     `Train "${train.id}" direction must be 1 or -1`);
-  assert(Array.isArray(train.timetable) && train.timetable.length === stationCount,
-    `Train "${train.id}" timetable length must match station count (${stationCount})`);
+
+  const routeStations = train.direction === 1 ? stations : [...stations].reverse();
+  const hasOrigin = typeof train.originStationId === 'string';
+  const hasTerminus = typeof train.terminusStationId === 'string';
+  assert(hasOrigin === hasTerminus,
+    `Train "${train.id}" must define both originStationId and terminusStationId`);
+  const originStationId = hasOrigin ? train.originStationId.trim() : routeStations[0].id;
+  const terminusStationId = hasTerminus
+    ? train.terminusStationId.trim()
+    : routeStations[routeStations.length - 1].id;
+  const originIndex = routeStations.findIndex((station) => station.id === originStationId);
+  const terminusIndex = routeStations.findIndex((station) => station.id === terminusStationId);
+  assert(originIndex >= 0, `Train "${train.id}" origin station does not exist`);
+  assert(terminusIndex >= 0, `Train "${train.id}" terminus station does not exist`);
+  assert(terminusIndex > originIndex,
+    `Train "${train.id}" terminus must follow its origin in the selected direction`);
+
+  const routeLength = terminusIndex - originIndex + 1;
+  assert(Array.isArray(train.timetable) && train.timetable.length === routeLength,
+    `Train "${train.id}" timetable length must match its route (${routeLength})`);
 
   return {
     id: train.id.trim(),
     name: train.name.trim(),
     direction: train.direction,
+    originStationId,
+    terminusStationId,
     timetable: train.timetable.map((row, rowIndex) => (
-      validateTimetableRow(row, rowIndex, stationCount, train.id)
+      validateTimetableRow(row, rowIndex, routeLength, train.id)
     )),
   };
 };
@@ -108,7 +128,7 @@ export const validateProject = (value) => {
   assert(distancesOrdered, 'Stations must be ordered by non-decreasing distance');
 
   const trains = value.trains.map((train, index) => (
-    validateTrain(train, index, stations.length)
+    validateTrain(train, index, stations)
   ));
 
   const trainIds = new Set(trains.map((train) => train.id));
