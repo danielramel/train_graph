@@ -448,7 +448,7 @@ button {
 .infrastructure-grid,
 .station-row {
   display: grid;
-  grid-template-columns: 8% 1fr 20% 16% 5%;
+  grid-template-columns: 7% 1fr 17% 15% 13% 5%;
   align-items: center;
 }
 
@@ -517,6 +517,10 @@ button {
 
 .tracks-input {
   width: 53px;
+}
+
+.station-stoppable-input {
+  width: 62px;
 }
 
 .section-row {
@@ -857,6 +861,11 @@ button {
   box-shadow: 0 0 0 2px var(--teal-light);
 }
 
+.time-field:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .stop-input {
   width: 62px;
   padding: 7px 6px;
@@ -882,6 +891,111 @@ button {
   text-align: center;
   color: var(--muted);
   font-size: 12px;
+}
+
+/* Copy train dialog */
+.copy-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(16, 24, 39, 0.48);
+}
+
+.copy-dialog {
+  width: min(100%, 440px);
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgba(16, 24, 39, 0.2);
+}
+
+.copy-dialog-header,
+.copy-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.copy-dialog-header {
+  margin-bottom: 22px;
+}
+
+.copy-dialog-header h2 {
+  margin: 9px 0 0;
+  font-size: 19px;
+  letter-spacing: -0.5px;
+}
+
+.copy-dialog-close {
+  border: 0;
+  background: transparent;
+  color: #8994a5;
+  font-size: 22px;
+}
+
+.copy-dialog-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  color: #8994a5;
+  font: 9px 'DM Mono', monospace;
+  letter-spacing: 0.4px;
+}
+
+.copy-dialog-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid #e1e7ed;
+  border-radius: 5px;
+  color: var(--ink);
+  outline: 0;
+  font: 12px 'Manrope', sans-serif;
+}
+
+.copy-dialog-field input:focus {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 2px var(--teal-light);
+}
+
+.copy-dialog-options {
+  display: flex;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.copy-dialog-number {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.copy-dialog-number span {
+  color: var(--muted);
+  font: 10px 'DM Mono', monospace;
+}
+
+.copy-dialog-hint,
+.copy-dialog-error {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.copy-dialog-error {
+  color: var(--danger);
+}
+
+.copy-dialog-actions {
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 23px;
 }
 
 /* Graph */
@@ -928,14 +1042,12 @@ button {
 .chart-wrap {
   position: relative;
   padding: 16px 18px 18px;
-  min-width: 1100px;
-  min-height: 555px;
+  overflow-x: auto;
 }
 
 .chart-wrap svg {
   display: block;
-  width: 100%;
-  height: 520px;
+  max-width: none;
 }
 
 /* Footer */
@@ -1013,9 +1125,6 @@ button {
     gap: 13px;
   }
 
-  .chart-wrap {
-    min-width: 670px;
-  }
 
   .app-footer {
     gap: 10px;

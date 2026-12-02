@@ -17,6 +17,15 @@ const validateStation = (station, index, totalCount) => {
     `Station "${station.id}" requires a finite speed`);
   assert(Number.isInteger(station.tracks) && station.tracks >= 1 && station.tracks <= 4,
     `Station "${station.id}" tracks must be an integer between 1 and 4`);
+  assert(
+    typeof station.stoppable === 'undefined' || typeof station.stoppable === 'boolean',
+    `Station "${station.id}" stoppable must be a boolean`,
+  );
+  assert(
+    typeof station.sectionTracks === 'undefined'
+      || (Number.isInteger(station.sectionTracks) && station.sectionTracks >= 1 && station.sectionTracks <= 4),
+    `Station "${station.id}" section tracks must be an integer between 1 and 4`,
+  );
 
   if (index === 0) {
     assert(station.distance === 0, 'First station distance must be 0');
@@ -33,6 +42,8 @@ const validateStation = (station, index, totalCount) => {
     distance: station.distance,
     speed: station.speed,
     tracks: station.tracks,
+    stoppable: typeof station.stoppable === 'boolean' ? station.stoppable : true,
+    sectionTracks: typeof station.sectionTracks === 'number' ? station.sectionTracks : 2,
   };
 };
 

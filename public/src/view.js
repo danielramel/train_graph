@@ -13,6 +13,9 @@ const WORKSPACE_VIEWS = Object.freeze([
   { id: 'graph', icon: '⌁', label: 'Train graph' },
 ]);
 
+export const DEFAULT_COPY_OFFSET_MINUTES = 30;
+export const MAX_TRAIN_COPIES = 100;
+
 const renderErrorView = (message) => `
   <main class="error-view">
     <div class="brand">
@@ -69,6 +72,8 @@ const renderInfrastructurePanel = (project) => {
     const nextStation = project.stations[index + 1];
     const sectionLength = isLast ? 0 : Math.max(0, nextStation.distance - station.distance);
     const sectionName = isLast ? '' : `${station.name} — ${nextStation.name}`;
+    const sectionTracks = station.sectionTracks ?? 2;
+    const stoppable = station.stoppable !== false;
 
     return `
       <div class="station-row" data-station-id="${escapeHtml(station.id)}">
@@ -105,6 +110,14 @@ const renderInfrastructurePanel = (project) => {
           />
           <span class="field-unit">PLATFORMS</span>
         </div>
+        <select
+          class="time-field station-stoppable-input"
+          data-station-field="stoppable"
+          aria-label="${escapeHtml(station.name)} allows train stops"
+        >
+          <option value="true" ${stoppable ? 'selected' : ''}>Yes</option>
+          <option value="false" ${stoppable ? '' : 'selected'}>No</option>
+        </select>
         <button
           class="delete-button"
           data-action="delete-station"
@@ -121,6 +134,19 @@ const renderInfrastructurePanel = (project) => {
                 <span class="metric-label">LENGTH</span>
                 <strong>${formatNumber(sectionLength)}</strong>
                 <span class="field-unit">KM</span>
+              </span>
+              <span class="section-metric">
+                <span class="metric-label">TRACKS</span>
+                <input
+                  class="inline-input tracks-input"
+                  data-station-field="sectionTracks"
+                  type="number"
+                  min="1"
+                  max="4"
+                  step="1"
+                  value="${sectionTracks}"
+                  aria-label="${escapeHtml(sectionName)} number of tracks"
+                />
               </span>
               <span class="section-metric">
                 <span class="metric-label">SPEED</span>
@@ -170,7 +196,7 @@ const renderInfrastructurePanel = (project) => {
       </div>
       <div class="table-card infrastructure-card">
         <div class="table-header infrastructure-grid">
-          <span>ORDER</span><span>ROUTE</span><span>KM FROM ORIGIN</span><span>PLATFORMS</span><span></span>
+          <span>ORDER</span><span>ROUTE</span><span>KM FROM ORIGIN</span><span>PLATFORMS</span><span>STOP ALLOWED</span><span></span>
         </div>
         <div>${rowsMarkup}</div>
         <div class="table-footer">
@@ -213,6 +239,7 @@ const renderTimetablePanel = (project, selectedTrainId) => {
       const timetableRowsMarkup = rows.map(({ station, row, departure }, index) => {
         const isFirst = index === 0;
         const isLast = index === rows.length - 1;
+        const stoppable = station.stoppable !== false;
         return `
           <div class="timetable-row" data-row-index="${index}">
             <div class="stop-cell">
@@ -245,12 +272,14 @@ const renderTimetablePanel = (project, selectedTrainId) => {
                     step="1"
                     value="${row.dwell}"
                     aria-label="Dwell at ${escapeHtml(station.name)}"
+                    ${stoppable ? '' : 'disabled'}
                   /><span class="field-unit">min</span>`}
             </div>
             <select
               class="time-field stop-input ${row.stop ? 'stop-yes' : 'stop-no'}"
               data-timetable-field="stop"
               aria-label="${escapeHtml(station.name)} stop value"
+              ${stoppable ? '' : 'disabled'}
             >
               <option value="true" ${row.stop ? 'selected' : ''}>Yes</option>
               <option value="false" ${row.stop ? '' : 'selected'}>No</option>
@@ -332,6 +361,50 @@ const renderTimetablePanel = (project, selectedTrainId) => {
   `;
 };
 
+const renderCopyTrainDialog = (state) => {
+  const source = state.project.trains.find((train) => train.id === state.copyDialogTrainId);
+  if (!source) return '';
+
+  return `
+    <div class="copy-dialog-backdrop">
+      <section class="copy-dialog" role="dialog" aria-modal="true" aria-labelledby="copy-dialog-title">
+        <div class="copy-dialog-header">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> DUPLICATE SERVICE</div>
+            <h2 id="copy-dialog-title">Copy ${escapeHtml(source.name)}</h2>
+          </div>
+          <button class="copy-dialog-close" type="button" data-action="close-copy-dialog" aria-label="Close dialog">×</button>
+        </div>
+        <form data-form="copy-train" data-train-id="${escapeHtml(source.id)}">
+          <label class="copy-dialog-field">
+            <span>NEW TRAIN NAME</span>
+            <input id="copy-train-name" name="name" value="${escapeHtml(`${source.name} copy`)}" required maxlength="100" />
+          </label>
+          <div class="copy-dialog-options">
+            <label class="copy-dialog-field">
+              <span>TIME OFFSET PER COPY</span>
+              <div class="copy-dialog-number">
+                <input name="offset" type="number" step="1" value="${DEFAULT_COPY_OFFSET_MINUTES}" required />
+                <span>min</span>
+              </div>
+            </label>
+            <label class="copy-dialog-field">
+              <span>NUMBER OF COPIES</span>
+              <input name="count" type="number" min="1" max="${MAX_TRAIN_COPIES}" step="1" value="1" required />
+            </label>
+          </div>
+          <p class="copy-dialog-hint">Each copy starts one offset later. Names are numbered after the first copy.</p>
+          ${state.copyDialogError ? `<p class="copy-dialog-error" role="alert">${escapeHtml(state.copyDialogError)}</p>` : ''}
+          <div class="copy-dialog-actions">
+            <button class="button button-secondary" type="button" data-action="close-copy-dialog">Cancel</button>
+            <button class="button button-primary" type="submit">Copy train</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  `;
+};
+
 const renderGraphPanel = (project) => {
   const legendMarkup = project.trains.map((train, index) => `
     <span class="legend-train">
@@ -359,7 +432,7 @@ const renderGraphPanel = (project) => {
         ? `
           <div class="graph-card">
             <div class="chart-wrap">
-              <svg id="train-chart" viewBox="${graph.viewBox}" role="img" aria-label="Train time-distance graph">${graph.markup}</svg>
+              <svg id="train-chart" width="${graph.width}" height="${graph.height}" viewBox="${graph.viewBox}" role="img" aria-label="Train time-distance graph">${graph.markup}</svg>
             </div>
           </div>
         `
@@ -425,6 +498,7 @@ const renderWorkspace = (state) => {
           <span>RailGraph v2.0 <span class="footer-separator">·</span> Built for clear operations</span>
         </footer>
       </main>
+      ${state.copyDialogTrainId ? renderCopyTrainDialog(state) : ''}
     </div>
   `;
 };

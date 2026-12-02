@@ -44,8 +44,8 @@ export const createEstimatedTimetable = (stations, direction, startTime) => {
   const initial = calcStations.map((_, index) => ({
     arrival: startTime,
     run: estimateRunningTime(calcStations, index),
-    dwell: index === 0 || index === calcStations.length - 1 ? 0 : 1,
-    stop: true,
+    dwell: index === 0 || index === calcStations.length - 1 || !calcStations[index].stoppable ? 0 : 1,
+    stop: calcStations[index].stoppable,
   }));
   return recalculateTimetable(initial, 0);
 };
@@ -118,6 +118,8 @@ export const addStation = (project, { id, name }) => {
     distance,
     speed: previousStation.speed,
     tracks: previousStation.tracks,
+    stoppable: true,
+    sectionTracks: previousStation.sectionTracks ?? 2,
   };
 
   const nextStations = insertAt(project.stations, terminalIndex, newStation);
@@ -186,6 +188,12 @@ export const updateStation = (project, stationId, patch) => {
   if ('tracks' in patch && (!Number.isInteger(patch.tracks) || patch.tracks < 1 || patch.tracks > 4)) {
     return project;
   }
+  if ('stoppable' in patch && typeof patch.stoppable !== 'boolean') {
+    return project;
+  }
+  if ('sectionTracks' in patch && (!Number.isInteger(patch.sectionTracks) || patch.sectionTracks < 1 || patch.sectionTracks > 4)) {
+    return project;
+  }
   if ('speed' in patch && (isLast || !Number.isFinite(patch.speed) || patch.speed < 1)) {
     return project;
   }
@@ -200,13 +208,31 @@ export const updateStation = (project, stationId, patch) => {
         ...station,
         ...('name' in patch ? { name: patch.name.trim() } : {}),
         ...('tracks' in patch ? { tracks: patch.tracks } : {}),
+        ...('stoppable' in patch ? { stoppable: patch.stoppable } : {}),
+        ...('sectionTracks' in patch ? { sectionTracks: patch.sectionTracks } : {}),
         ...('speed' in patch ? { speed: Math.round(patch.speed) } : {}),
         ...('distance' in patch ? { distance: Number(patch.distance.toFixed(1)) } : {}),
       }
   ));
 
   if (!('distance' in patch)) {
-    return { ...project, stations: updatedStations };
+    const updatedProject = { ...project, stations: updatedStations };
+    if (!('stoppable' in patch) || patch.stoppable || current.stoppable === false) {
+      return updatedProject;
+    }
+
+    const trains = project.trains.map((train) => {
+      const route = getTrainStations(updatedStations, train.direction);
+      const rowIndex = route.findIndex((station) => station.id === stationId);
+      const timetable = train.timetable.map((row, index) => (
+        index === rowIndex ? { ...row, dwell: 0, stop: false } : row
+      ));
+      return {
+        ...train,
+        timetable: recalculateTimetable(timetable, rowIndex),
+      };
+    });
+    return { ...updatedProject, trains };
   }
 
   const previousLastId = project.stations[project.stations.length - 1].id;
@@ -254,14 +280,20 @@ export const addTrain = (project, { id, name, startTime }) => ({
   ],
 });
 
-export const copyTrain = (project, trainId, newId) => {
+export const copyTrain = (project, trainId, newId, name, offsetMinutes = 0) => {
   const source = project.trains.find((train) => train.id === trainId);
   if (!source) return project;
+  if (!Number.isSafeInteger(offsetMinutes)) {
+    throw new RangeError('Train copy offset must be a safe whole number of minutes');
+  }
   const copy = {
     ...source,
     id: newId,
-    name: `${source.name} copy`,
-    timetable: source.timetable.map((row) => ({ ...row })),
+    name: name ?? `${source.name} copy`,
+    timetable: source.timetable.map((row) => ({
+      ...row,
+      arrival: formatTime(parseTime(row.arrival) + offsetMinutes),
+    })),
   };
   return { ...project, trains: [...project.trains, copy] };
 };
@@ -330,14 +362,21 @@ export const updateTimetableRow = (project, trainId, rowIndex, patch) => ({
 
     const isFirst = rowIndex === 0;
     const isLast = rowIndex === train.timetable.length - 1;
+    const station = getTrainStations(project.stations, train.direction)[rowIndex];
 
     if ('dwell' in patch && (isFirst || isLast || !Number.isInteger(patch.dwell) || patch.dwell < 0)) {
+      return train;
+    }
+    if (station.stoppable === false && 'dwell' in patch && patch.dwell !== 0) {
       return train;
     }
     if ('run' in patch && (isFirst || !Number.isInteger(patch.run) || patch.run < 1)) {
       return train;
     }
     if ('stop' in patch && typeof patch.stop !== 'boolean') {
+      return train;
+    }
+    if (station.stoppable === false && patch.stop === true) {
       return train;
     }
 

@@ -11,11 +11,9 @@ export const TRAIN_COLORS = Object.freeze([
 ]);
 
 const DIMENSIONS = Object.freeze({
-  width: 1400,
-  height: 520,
   margin: Object.freeze({ top: 25, right: 30, bottom: 43, left: 116 }),
-  gridStepMinutes: 10,
-  platformSpacing: 4,
+  labelStepMinutes: 30,
+  gridStepMinutes: 5,
 });
 
 const toTimelinePoints = (rows) => (
@@ -29,9 +27,7 @@ const toTimelinePoints = (rows) => (
 );
 
 export const buildTrainGraph = (stations, trains) => {
-  const { width, height, margin, gridStepMinutes, platformSpacing } = DIMENSIONS;
-  const plotWidth = width - margin.left - margin.right;
-  const plotHeight = height - margin.top - margin.bottom;
+  const { margin, labelStepMinutes, gridStepMinutes } = DIMENSIONS;
   const totalDistance = stations[stations.length - 1].distance;
 
   const series = trains.map((train, index) => ({
@@ -46,30 +42,41 @@ export const buildTrainGraph = (stations, trains) => {
   const finishMinutes = Math.max(startMinutes + 60, Math.ceil(latest / 60) * 60);
   const totalMinutes = finishMinutes - startMinutes;
 
+  const width = Math.min(2200, Math.max(1400, margin.left + margin.right + Math.round(totalMinutes * 5)));
+  const stationRowHeight = 28;
+  const height = Math.min(1200, Math.max(420, margin.top + margin.bottom + ((stations.length - 1) * stationRowHeight)));
+  const plotWidth = width - margin.left - margin.right;
+  const plotHeight = height - margin.top - margin.bottom;
+
   const scaleX = (minute) => margin.left + ((minute - startMinutes) / totalMinutes) * plotWidth;
   const scaleY = (distance) => (
-    margin.top + plotHeight - (totalDistance === 0 ? 0 : (distance / totalDistance) * plotHeight)
+    margin.top + (totalDistance === 0 ? 0 : (distance / totalDistance) * plotHeight)
   );
 
   const gridCount = Math.floor(totalMinutes / gridStepMinutes) + 1;
   const gridMarkup = Array.from({ length: gridCount }, (_, step) => {
     const minute = startMinutes + (step * gridStepMinutes);
     const xPos = scaleX(minute);
+    const isLabelMark = minute % labelStepMinutes === 0;
+    const isHalfHourMark = minute % labelStepMinutes === 0;
+    const isHourMark = minute % 60 === 0;
+    const gridStroke = isHourMark ? '#d4dae3' : isHalfHourMark ? '#dfe4ea' : '#edf0f4';
+    const gridStrokeWidth = isHourMark || isHalfHourMark ? '1.5' : '1';
     return [
-      `<line x1="${xPos}" y1="${margin.top}" x2="${xPos}" y2="${margin.top + plotHeight}" stroke="#edf0f4" stroke-width="1"/>`,
-      `<text x="${xPos}" y="${height - 16}" text-anchor="middle" fill="#a4afbc" font-family="DM Mono" font-size="10">${formatTime(minute)}</text>`,
+      `<line x1="${xPos}" y1="${margin.top}" x2="${xPos}" y2="${margin.top + plotHeight}" stroke="${gridStroke}" stroke-width="${gridStrokeWidth}"/>`,
+      isLabelMark
+        ? `<text x="${xPos}" y="${height - 16}" text-anchor="middle" fill="#a4afbc" font-family="DM Mono" font-size="10">${formatTime(minute)}</text>`
+        : '',
     ].join('');
   });
 
   const stationMarkup = stations.map((station) => {
     const yPos = scaleY(station.distance);
-    const platformLines = Array.from({ length: station.tracks }, (_, platformIndex) => {
-      const offset = (platformIndex - (station.tracks - 1) / 2) * platformSpacing;
-      return `<line x1="${margin.left}" y1="${yPos + offset}" x2="${width - margin.right}" y2="${yPos + offset}" stroke="#edf0f4" stroke-width="1"/>`;
-    }).join('');
+    const platformLine = station.tracks > 1
+      ? `<line x1="${margin.left}" y1="${yPos}" x2="${width - margin.right}" y2="${yPos}" stroke="#edf0f4" stroke-width="1"/>`
+      : '';
     return [
-      platformLines,
-      `<circle cx="${margin.left - 12}" cy="${yPos}" r="4" fill="#fff" stroke="#0d9f91" stroke-width="2"/>`,
+      platformLine,
       `<text x="${margin.left - 24}" y="${yPos + 4}" text-anchor="end" fill="#667489" font-family="Manrope" font-size="11" font-weight="600">${escapeHtml(station.name)}</text>`,
     ].join('');
   });
@@ -100,14 +107,32 @@ export const buildTrainGraph = (stations, trains) => {
       markers,
     ].join('');
   });
+  const trackAxisX = margin.left - 12;
+  const trackSpacing = 3;
 
-  const baseline = `<line x1="${margin.left}" y1="${margin.top + plotHeight}" x2="${width - margin.right}" y2="${margin.top + plotHeight}" stroke="#cfd6df" stroke-width="1"/>`;
+  const sectionTracksMarkup = stations.slice(0, -1).map((station, index) => {
+    const nextStation = stations[index + 1];
+    const y1 = scaleY(station.distance);
+    const y2 = scaleY(nextStation.distance);
+    const trackCount = station.sectionTracks ?? 2;
+    const separatorCount = trackCount - 1;
+    const startOffset = -((separatorCount - 1) * trackSpacing) / 2;
+
+    return Array.from({ length: separatorCount }, (_, separatorIndex) => {
+      const xPos = trackAxisX + startOffset + (separatorIndex * trackSpacing);
+      return `<line x1="${xPos}" y1="${y1}" x2="${xPos}" y2="${y2}" stroke="#0d9f91" stroke-width="1.5"/>`;
+    }).join('');
+  });
+  const baseline = `<line x1="${margin.left}" y1="${margin.top}" x2="${width - margin.right}" y2="${margin.top}" stroke="#cfd6df" stroke-width="1"/>`;
 
   return {
+    width,
+    height,
     viewBox: `0 0 ${width} ${height}`,
     markup: [
       `<rect x="0" y="0" width="${width}" height="${height}" fill="#fff"/>`,
       ...gridMarkup,
+      ...sectionTracksMarkup,
       ...stationMarkup,
       ...trainMarkup,
       baseline,

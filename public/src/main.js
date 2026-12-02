@@ -12,11 +12,12 @@ import {
   updateTrainDeparture,
 } from './domain.js';
 import { createId, slugify } from './utils.js';
-import { renderApp } from './view.js';
+import { DEFAULT_COPY_OFFSET_MINUTES, MAX_TRAIN_COPIES, renderApp } from './view.js';
 
 const VALID_VIEWS = Object.freeze(['infrastructure', 'timetable', 'graph']);
 const SAVE_DEBOUNCE_MS = 260;
 const NEW_TRAIN_DEPARTURE = '06:40';
+const DEPARTURE_INPUT_SELECTOR = '[data-train-field="departure"]';
 
 const parseRoute = (search) => {
   const params = new URLSearchParams(search);
@@ -42,33 +43,67 @@ const downloadBlob = (blob, filename) => {
 const createApp = (root) => {
   let state = { page: 'picker', lines: [], loading: true };
   let saveTimer = null;
+  let projectRevision = 0;
+  let saveInProgress = false;
+  let saveRequested = false;
+  const syncChannel = typeof BroadcastChannel === 'undefined'
+    ? null
+    : new BroadcastChannel('railgraph-project-sync');
+
+  const renderState = () => {
+    if (root.querySelector(DEPARTURE_INPUT_SELECTOR) === document.activeElement) return;
+    root.innerHTML = renderApp(state);
+  };
 
   const setState = (updater) => {
     state = typeof updater === 'function' ? updater(state) : updater;
-    root.innerHTML = renderApp(state);
+    renderState();
   };
 
   const persistNow = async () => {
     clearTimeout(saveTimer);
     saveTimer = null;
     if (state.page !== 'workspace' || !state.project) return;
+    if (saveInProgress) {
+      saveRequested = true;
+      return;
+    }
 
-    const { lineId, project } = state;
-    setState((current) => ({ ...current, saveStatus: 'Saving…', saveError: false }));
-
+    saveInProgress = true;
     try {
-      await saveLine(lineId, project);
-      setState((current) => (
-        current.lineId === lineId
-          ? { ...current, saveStatus: 'Saved', saveError: false }
-          : current
-      ));
-    } catch (error) {
-      setState((current) => (
-        current.lineId === lineId
-          ? { ...current, saveStatus: `Save failed: ${error.message}`, saveError: true }
-          : current
-      ));
+      do {
+        saveRequested = false;
+        if (state.page !== 'workspace' || !state.project) break;
+
+        const { lineId, project } = state;
+        const revision = projectRevision;
+        setState((current) => (
+          current.lineId === lineId
+            ? { ...current, saveStatus: 'Saving…', saveError: false }
+            : current
+        ));
+
+        try {
+          await saveLine(lineId, project);
+          if (state.page === 'workspace' && state.lineId === lineId) {
+            if (projectRevision !== revision) {
+              saveRequested = true;
+            } else {
+              setState((current) => ({ ...current, saveStatus: 'Saved', saveError: false }));
+            }
+          }
+        } catch (error) {
+          setState((current) => (
+            current.lineId === lineId
+              ? { ...current, saveStatus: `Save failed: ${error.message}`, saveError: true }
+              : current
+          ));
+          break;
+        }
+      } while (saveRequested);
+    } finally {
+      saveInProgress = false;
+      if (saveRequested) persistNow();
     }
   };
 
@@ -82,7 +117,7 @@ const createApp = (root) => {
     if (state.page !== 'workspace' || !state.project) return;
     const nextProject = transform(state.project);
     if (nextProject === state.project) {
-      root.innerHTML = renderApp(state);
+      renderState();
       return;
     }
 
@@ -92,12 +127,14 @@ const createApp = (root) => {
         ? nextProject.trains[0].id
         : null;
 
+    projectRevision += 1;
     setState((current) => ({
       ...current,
       project: nextProject,
       selectedTrainId: nextSelectedTrainId,
     }));
 
+    syncChannel?.postMessage({ lineId: state.lineId, project: nextProject });
     if (postUpdate) postUpdate(nextProject);
     scheduleSave();
   };
@@ -141,6 +178,7 @@ const createApp = (root) => {
 
     try {
       const project = await fetchLine(route.lineId);
+      projectRevision += 1;
       setState({
         page: 'workspace',
         lineId: route.lineId,
@@ -220,11 +258,25 @@ const createApp = (root) => {
 
     if (action === 'copy-train') {
       const sourceId = actionEl.closest('[data-train-id]').dataset.trainId;
-      const newId = createId('train');
-      updateProject(
-        (project) => copyTrain(project, sourceId, newId),
-        () => setState((current) => ({ ...current, selectedTrainId: newId })),
-      );
+      setState((current) => ({
+        ...current,
+        copyDialogTrainId: sourceId,
+        copyDialogError: '',
+      }));
+      requestAnimationFrame(() => {
+        const input = root.querySelector('#copy-train-name');
+        input?.focus();
+        input?.select();
+      });
+      return;
+    }
+
+    if (action === 'close-copy-dialog') {
+      setState((current) => ({
+        ...current,
+        copyDialogTrainId: null,
+        copyDialogError: '',
+      }));
       return;
     }
 
@@ -260,7 +312,11 @@ const createApp = (root) => {
     if (stationInput) {
       const stationId = stationInput.closest('[data-station-id]').dataset.stationId;
       const field = stationInput.dataset.stationField;
-      const value = field === 'name' ? stationInput.value : Number(stationInput.value);
+      const value = field === 'name'
+        ? stationInput.value
+        : field === 'stoppable'
+          ? stationInput.value === 'true'
+          : Number(stationInput.value);
       updateProject((project) => updateStation(project, stationId, { [field]: value }));
       return;
     }
@@ -274,7 +330,7 @@ const createApp = (root) => {
         try {
           updateProject((project) => updateTrainDeparture(project, state.selectedTrainId, trainInput.value));
         } catch {
-          root.innerHTML = renderApp(state);
+          renderState();
         }
       }
       return;
@@ -291,7 +347,66 @@ const createApp = (root) => {
     }
   };
 
+  const handleSubmit = (event) => {
+    const form = event.target.closest('[data-form="copy-train"]');
+    if (!form) return;
+    event.preventDefault();
+
+    const sourceId = form.dataset.trainId;
+    const source = state.project?.trains.find((train) => train.id === sourceId);
+    if (!source) {
+      setState((current) => ({
+        ...current,
+        copyDialogError: 'The selected train could not be found.',
+      }));
+      return;
+    }
+
+    const formData = new FormData(form);
+    const name = String(formData.get('name') ?? '').trim();
+    const count = Number(formData.get('count'));
+    const offsetMinutes = Number(formData.get('offset'));
+    if (!name || !Number.isInteger(count) || count < 1 || count > MAX_TRAIN_COPIES
+      || !Number.isSafeInteger(offsetMinutes)
+      || !Number.isSafeInteger(offsetMinutes * count)) {
+      setState((current) => ({
+        ...current,
+        copyDialogError: `Enter a name, a whole-minute offset, and a copy count from 1 to ${MAX_TRAIN_COPIES}.`,
+      }));
+      return;
+    }
+
+    const trainIds = Array.from({ length: count }, () => createId('train'));
+    updateProject(
+      (project) => trainIds.reduce(
+        (nextProject, id, index) => copyTrain(
+          nextProject,
+          sourceId,
+          id,
+          index === 0 ? name : `${name} ${index + 2}`,
+          offsetMinutes * (index + 1),
+        ),
+        project,
+      ),
+      () => setState((current) => ({
+        ...current,
+        selectedTrainId: trainIds[trainIds.length - 1],
+        copyDialogTrainId: null,
+        copyDialogError: '',
+      })),
+    );
+  };
+
   const handleKeydown = (event) => {
+    if (event.key === 'Escape' && state.copyDialogTrainId) {
+      setState((current) => ({
+        ...current,
+        copyDialogTrainId: null,
+        copyDialogError: '',
+      }));
+      return;
+    }
+
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
       persistNow();
@@ -299,9 +414,42 @@ const createApp = (root) => {
   };
 
   root.addEventListener('click', handleClick);
+  root.addEventListener('submit', handleSubmit);
+  root.addEventListener('click', (event) => {
+    if (event.target.matches('.copy-dialog-backdrop')) {
+      setState((current) => ({
+        ...current,
+        copyDialogTrainId: null,
+        copyDialogError: '',
+      }));
+    }
+  });
   root.addEventListener('change', handleChange);
+  root.addEventListener('focusout', (event) => {
+    if (event.target.matches(DEPARTURE_INPUT_SELECTOR)) {
+      requestAnimationFrame(renderState);
+    }
+  });
   document.addEventListener('keydown', handleKeydown);
   window.addEventListener('popstate', () => loadRoute(window.location.search));
+  syncChannel?.addEventListener('message', ({ data }) => {
+    if (
+      state.page !== 'workspace'
+      || !state.project
+      || data?.lineId !== state.lineId
+      || !data.project
+    ) return;
+
+    projectRevision += 1;
+    const selectedTrainId = data.project.trains.some((train) => train.id === state.selectedTrainId)
+      ? state.selectedTrainId
+      : data.project.trains[0]?.id ?? null;
+    setState((current) => ({
+      ...current,
+      project: data.project,
+      selectedTrainId,
+    }));
+  });
 
   loadRoute(window.location.search);
 };
