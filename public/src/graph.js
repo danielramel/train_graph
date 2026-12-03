@@ -121,16 +121,16 @@ export const buildTrainGraph = (stations, trains) => {
       const xEnd = scaleX(departureMinute);
       const yPos = scaleY(station.distance);
       const dwellBar = xEnd - xStart > 1
-        ? `<line x1="${xStart}" y1="${yPos}" x2="${xEnd}" y2="${yPos}" stroke="${color}" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"/>`
+        ? `<line x1="${xStart}" y1="${yPos}" x2="${xEnd}" y2="${yPos}" stroke="${color}" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>`
         : '';
       const stopDot = row.stop
-        ? `<circle cx="${xStart}" cy="${yPos}" r="4" fill="#fff" stroke="${color}" stroke-width="2"/>`
+        ? `<circle cx="${xStart}" cy="${yPos}" r="4" fill="#fff" stroke="${color}" stroke-width="1.5"/>`
         : '';
       return `${dwellBar}${stopDot}`;
     }).join('');
 
     return [
-      `<polyline points="${polylineCoords}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`,
+      `<polyline points="${polylineCoords}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`,
       markers,
     ].join('');
   });
