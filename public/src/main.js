@@ -293,11 +293,7 @@ const createApp = (root) => {
     if (stationInput) {
       const stationId = stationInput.closest('[data-station-id]').dataset.stationId;
       const field = stationInput.dataset.stationField;
-      const value = field === 'name'
-        ? stationInput.value
-        : field === 'stoppable'
-          ? stationInput.value === 'true'
-          : Number(stationInput.value);
+      const value = field === 'name' ? stationInput.value : Number(stationInput.value);
       updateProject((project) => updateStation(project, stationId, { [field]: value }));
       return;
     }
@@ -339,9 +335,7 @@ const createApp = (root) => {
     if (timetableInput) {
       const rowIndex = Number(timetableInput.closest('[data-row-index]').dataset.rowIndex);
       const field = timetableInput.dataset.timetableField;
-      const patch = field === 'stop'
-        ? { stop: timetableInput.value === 'true' }
-        : { [field]: Number(timetableInput.value) };
+      const patch = { [field]: Number(timetableInput.value) };
       updateProject((project) => updateTimetableRow(project, state.selectedTrainGroupId, rowIndex, patch));
     }
   };

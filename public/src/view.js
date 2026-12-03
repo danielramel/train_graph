@@ -78,8 +78,6 @@ const renderInfrastructurePanel = (project) => {
     const sectionLength = isLast ? 0 : Math.max(0, nextStation.distance - station.distance);
     const sectionName = isLast ? '' : `${station.name} — ${nextStation.name}`;
     const sectionTracks = station.sectionTracks ?? 2;
-    const stoppable = station.stoppable !== false;
-
     return `
       <div class="station-row" data-station-id="${escapeHtml(station.id)}">
         <span class="order-number">${String(index + 1).padStart(2, '0')}</span>
@@ -115,14 +113,6 @@ const renderInfrastructurePanel = (project) => {
           />
           <span class="field-unit">PLATFORMS</span>
         </div>
-        <select
-          class="time-field station-stoppable-input"
-          data-station-field="stoppable"
-          aria-label="${escapeHtml(station.name)} allows train stops"
-        >
-          <option value="true" ${stoppable ? 'selected' : ''}>Yes</option>
-          <option value="false" ${stoppable ? '' : 'selected'}>No</option>
-        </select>
         <button
           class="delete-button"
           data-action="delete-station"
@@ -199,7 +189,7 @@ const renderInfrastructurePanel = (project) => {
       </div>
       <div class="table-card infrastructure-card">
         <div class="table-header infrastructure-grid">
-          <span>ORDER</span><span>ROUTE</span><span>KM FROM ORIGIN</span><span>PLATFORMS</span><span>STOP ALLOWED</span><span></span>
+          <span>ORDER</span><span>ROUTE</span><span>KM FROM ORIGIN</span><span>PLATFORMS</span><span></span>
         </div>
         <div>${rowsMarkup}</div>
       </div>
@@ -256,13 +246,9 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
       const timetableRowsMarkup = rows.map(({ station, row, departure }, index) => {
         const isFirst = index === 0;
         const isLast = index === rows.length - 1;
-        const stoppable = station.stoppable !== false;
         return `
           <div class="timetable-row" data-row-index="${index}">
-            <div class="stop-cell">
-              <span class="stop-dot ${row.stop ? 'stop-yes' : 'stop-no'}"></span>
-              <div class="stop-name">${escapeHtml(station.name)}</div>
-            </div>
+            <div class="station-name">${escapeHtml(station.name)}</div>
             <span class="time-cell"><strong>${isFirst ? '—' : row.arrival}</strong></span>
             <span class="time-cell"><strong class="${isFirst ? 'teal' : ''}">${isLast ? '—' : departure}</strong></span>
             <div class="field-with-unit">
@@ -289,18 +275,8 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
                     step="1"
                     value="${row.dwell}"
                     aria-label="Dwell at ${escapeHtml(station.name)}"
-                    ${stoppable ? '' : 'disabled'}
                   /><span class="field-unit">min</span>`}
             </div>
-            <select
-              class="time-field stop-input ${row.stop ? 'stop-yes' : 'stop-no'}"
-              data-timetable-field="stop"
-              aria-label="${escapeHtml(station.name)} stop value"
-              ${stoppable ? '' : 'disabled'}
-            >
-              <option value="true" ${row.stop ? 'selected' : ''}>Yes</option>
-              <option value="false" ${row.stop ? '' : 'selected'}>No</option>
-            </select>
           </div>
         `;
       }).join('');
@@ -372,7 +348,7 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
         </div>
         <div class="table-card timetable-card">
           <div class="table-header timetable-grid">
-            <span>STATION</span><span>ARRIVAL</span><span>DEPARTURE</span><span>RUNNING TIME</span><span>DWELL</span><span>STOPS?</span>
+            <span>STATION</span><span>ARRIVAL</span><span>DEPARTURE</span><span>RUNNING TIME</span><span>DWELL</span>
           </div>
           <div>${timetableRowsMarkup}</div>
         </div>

@@ -23,10 +23,6 @@ const validateStation = (station, index, totalCount) => {
   assert(Number.isInteger(station.tracks) && station.tracks >= 1 && station.tracks <= 4,
     `Station "${station.id}" tracks must be an integer between 1 and 4`);
   assert(
-    typeof station.stoppable === 'undefined' || typeof station.stoppable === 'boolean',
-    `Station "${station.id}" stoppable must be a boolean`,
-  );
-  assert(
     typeof station.sectionTracks === 'undefined'
       || (Number.isInteger(station.sectionTracks) && station.sectionTracks >= 1 && station.sectionTracks <= 4),
     `Station "${station.id}" section tracks must be an integer between 1 and 4`,
@@ -47,7 +43,6 @@ const validateStation = (station, index, totalCount) => {
     distance: station.distance,
     speed: station.speed,
     tracks: station.tracks,
-    stoppable: typeof station.stoppable === 'boolean' ? station.stoppable : true,
     sectionTracks: typeof station.sectionTracks === 'number' ? station.sectionTracks : 2,
   };
 };
@@ -57,8 +52,6 @@ const validateTimetableRow = (row, index, stationCount, groupId) => {
   parseTime(row.arrival);
   assert(Number.isInteger(row.run), `Timetable row ${index} on train group "${groupId}" run must be an integer`);
   assert(Number.isInteger(row.dwell), `Timetable row ${index} on train group "${groupId}" dwell must be an integer`);
-  assert(typeof row.stop === 'boolean', `Timetable row ${index} on train group "${groupId}" stop must be a boolean`);
-
   const isFirst = index === 0;
   const isLast = index === stationCount - 1;
   assert(isFirst ? row.run === 0 : row.run >= 1,
@@ -70,7 +63,6 @@ const validateTimetableRow = (row, index, stationCount, groupId) => {
     arrival: row.arrival,
     run: row.run,
     dwell: row.dwell,
-    stop: row.stop,
   };
 };
 

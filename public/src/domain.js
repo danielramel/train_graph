@@ -58,7 +58,7 @@ export const recalculateTimetable = (timetable, startIndex = 0) => (
       ? row.arrival
       : formatTime(parseTime(acc[index - 1].arrival) + acc[index - 1].dwell + run);
 
-    return [...acc, { arrival, run, dwell, stop: row.stop }];
+    return [...acc, { arrival, run, dwell }];
   }, [])
 );
 
@@ -68,7 +68,6 @@ export const createEstimatedTimetable = (stations, direction, startTime) => {
     arrival: startTime,
     run: estimateRunningTime(calcStations, index),
     dwell: 0,
-    stop: calcStations[index].stoppable,
   }));
   return recalculateTimetable(initial, 0);
 };
@@ -112,8 +111,6 @@ const createRouteTimetable = (
     const estimatedRun = index === 0
       ? 0
       : estimateRunningTime(calcStations, fullIndex);
-    const defaultDwell = station.stoppable === false ? 0 : 1;
-
     return {
       arrival: previous?.arrival ?? '',
       run: index === 0
@@ -125,8 +122,7 @@ const createRouteTimetable = (
         ? 0
         : previous && !wasBoundary
           ? previous.dwell
-          : defaultDwell,
-      stop: previous?.stop ?? station.stoppable !== false,
+          : 1,
     };
   });
 
@@ -226,7 +222,6 @@ export const addStation = (project, { id, name }) => {
     distance,
     speed: previousStation.speed,
     tracks: previousStation.tracks,
-    stoppable: true,
     sectionTracks: previousStation.sectionTracks ?? 2,
   };
 
@@ -317,7 +312,6 @@ export const updateStation = (project, stationId, patch) => {
   const targetIndex = project.stations.findIndex((station) => station.id === stationId);
   if (targetIndex < 0) return project;
 
-  const current = project.stations[targetIndex];
   const isFirst = targetIndex === 0;
   const isLast = targetIndex === project.stations.length - 1;
 
@@ -325,9 +319,6 @@ export const updateStation = (project, stationId, patch) => {
     return project;
   }
   if ('tracks' in patch && (!Number.isInteger(patch.tracks) || patch.tracks < 1 || patch.tracks > 4)) {
-    return project;
-  }
-  if ('stoppable' in patch && typeof patch.stoppable !== 'boolean') {
     return project;
   }
   if ('sectionTracks' in patch && (!Number.isInteger(patch.sectionTracks) || patch.sectionTracks < 1 || patch.sectionTracks > 4)) {
@@ -347,33 +338,13 @@ export const updateStation = (project, stationId, patch) => {
         ...station,
         ...('name' in patch ? { name: patch.name.trim() } : {}),
         ...('tracks' in patch ? { tracks: patch.tracks } : {}),
-        ...('stoppable' in patch ? { stoppable: patch.stoppable } : {}),
         ...('sectionTracks' in patch ? { sectionTracks: patch.sectionTracks } : {}),
         ...('speed' in patch ? { speed: Math.round(patch.speed) } : {}),
         ...('distance' in patch ? { distance: Number(patch.distance.toFixed(1)) } : {}),
       }
   ));
 
-  if (!('distance' in patch)) {
-    const updatedProject = { ...project, stations: updatedStations };
-    if (!('stoppable' in patch) || patch.stoppable || current.stoppable === false) {
-      return updatedProject;
-    }
-
-    const trains = project.trainGroups.map((train) => {
-      const route = getTrainRoute(updatedStations, train);
-      const rowIndex = route.findIndex((station) => station.id === stationId);
-      if (rowIndex < 0) return train;
-      const timetable = train.timetable.map((row, index) => (
-        index === rowIndex ? { ...row, dwell: 0, stop: false } : row
-      ));
-      return {
-        ...train,
-        timetable: recalculateTimetable(timetable, rowIndex),
-      };
-    });
-    return { ...updatedProject, trainGroups: trains };
-  }
+  if (!('distance' in patch)) return { ...project, stations: updatedStations };
 
   const previousLastId = project.stations[project.stations.length - 1].id;
   const sorted = updatedStations
@@ -529,7 +500,6 @@ export const reverseTrain = (project, trainId) => ({
         arrival: index === 0 ? startArrival : row.arrival,
         run: index === 0 ? 0 : train.timetable[count - index].run,
         dwell: index === 0 || index === count - 1 ? 0 : row.dwell,
-        stop: row.stop,
       }));
 
     return {
@@ -564,21 +534,10 @@ export const updateTimetableRow = (project, trainId, rowIndex, patch) => ({
 
     const isFirst = rowIndex === 0;
     const isLast = rowIndex === train.timetable.length - 1;
-    const station = getTrainRoute(project.stations, train)[rowIndex];
-
     if ('dwell' in patch && (isFirst || isLast || !Number.isInteger(patch.dwell) || patch.dwell < 0)) {
       return train;
     }
-    if (station.stoppable === false && 'dwell' in patch && patch.dwell !== 0) {
-      return train;
-    }
     if ('run' in patch && (isFirst || !Number.isInteger(patch.run) || patch.run < 1)) {
-      return train;
-    }
-    if ('stop' in patch && typeof patch.stop !== 'boolean') {
-      return train;
-    }
-    if (station.stoppable === false && patch.stop === true) {
       return train;
     }
 
