@@ -27,7 +27,20 @@ const toTimelinePoints = (rows, serviceStartMinute) => (
 );
 
 export const buildTrainGraph = (stations, trains) => {
-  const { margin, labelStepMinutes, gridStepMinutes } = DIMENSIONS;
+  const { labelStepMinutes, gridStepMinutes } = DIMENSIONS;
+  const canvas = typeof document === 'undefined' ? null : document.createElement('canvas');
+  const context = canvas?.getContext('2d');
+  if (context) context.font = '600 11px Manrope';
+  const widestStationLabel = Math.max(
+    0,
+    ...stations.map(({ name }) => (
+      context ? context.measureText(name).width : name.length * 11
+    )),
+  );
+  const margin = {
+    ...DIMENSIONS.margin,
+    left: Math.max(DIMENSIONS.margin.left, Math.ceil(widestStationLabel + 32)),
+  };
   const totalDistance = stations[stations.length - 1].distance;
   const groupIds = [...new Set(trains.map((train) => train.groupId ?? train.id))];
 
@@ -46,7 +59,14 @@ export const buildTrainGraph = (stations, trains) => {
   const finishMinutes = Math.max(startMinutes + 30, Math.ceil(latest / 30) * 30);
   const totalMinutes = finishMinutes - startMinutes;
 
-  const width = Math.min(2200, Math.max(1400, margin.left + margin.right + Math.round(totalMinutes * 5)));
+  const baseWidth = Math.min(
+    2200,
+    Math.max(
+      1400,
+      DIMENSIONS.margin.left + DIMENSIONS.margin.right + Math.round(totalMinutes * 5),
+    ),
+  );
+  const width = baseWidth + (margin.left - DIMENSIONS.margin.left);
   const stationRowHeight = 28;
   const height = Math.min(1200, Math.max(420, margin.top + margin.bottom + ((stations.length - 1) * stationRowHeight)));
   const plotWidth = width - margin.left - margin.right;
