@@ -90,6 +90,8 @@ button {
 }
 
 .line-card {
+  display: flex;
+  flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -120,6 +122,7 @@ button {
 
 .line-card .button {
   width: 100%;
+  margin-top: auto;
   justify-content: center;
 }
 
