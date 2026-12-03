@@ -333,7 +333,7 @@ export const updateStation = (project, stationId, patch) => {
   if ('sectionTracks' in patch && (!Number.isInteger(patch.sectionTracks) || patch.sectionTracks < 1 || patch.sectionTracks > 4)) {
     return project;
   }
-  if ('speed' in patch && (isLast || !Number.isFinite(patch.speed) || patch.speed < 1)) {
+  if ('speed' in patch && (isLast || !Number.isFinite(patch.speed) || patch.speed < 10 || patch.speed % 10 !== 0)) {
     return project;
   }
   if ('distance' in patch && (isFirst || !Number.isFinite(patch.distance) || patch.distance < 0)) {
@@ -349,7 +349,7 @@ export const updateStation = (project, stationId, patch) => {
         ...('tracks' in patch ? { tracks: patch.tracks } : {}),
         ...('stoppable' in patch ? { stoppable: patch.stoppable } : {}),
         ...('sectionTracks' in patch ? { sectionTracks: patch.sectionTracks } : {}),
-        ...('speed' in patch ? { speed: Math.round(patch.speed) } : {}),
+        ...('speed' in patch ? { speed: patch.speed } : {}),
         ...('distance' in patch ? { distance: Number(patch.distance.toFixed(1)) } : {}),
       }
   ));

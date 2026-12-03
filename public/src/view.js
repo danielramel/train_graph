@@ -187,8 +187,8 @@ const renderInfrastructurePanel = (project) => {
                   class="inline-input speed-input"
                   data-station-field="speed"
                   type="number"
-                  min="1"
-                  step="5"
+                  min="10"
+                  step="10"
                   value="${station.speed}"
                   aria-label="${escapeHtml(sectionName)} speed"
                 />
