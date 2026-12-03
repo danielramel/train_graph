@@ -33,3 +33,14 @@ export const saveLine = async (lineId, project) => {
   const data = await parseJsonResponse(response);
   return validateProject(data);
 };
+
+export const createLine = async (lineId, project) => {
+  const validated = validateProject(project);
+  const response = await fetch('/api/lines', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: lineId, project: validated }),
+  });
+  const data = await parseJsonResponse(response);
+  return validateProject(data);
+};

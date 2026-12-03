@@ -55,6 +55,37 @@ const handleApiRequest = async (request, response, pathname) => {
     return sendJson(response, 200, await readAllLines());
   }
 
+  if (request.method === 'POST' && pathname === '/api/lines') {
+    let parsed;
+    try {
+      parsed = JSON.parse(await readRequestBody(request));
+    } catch {
+      return sendJson(response, 400, { error: 'Request body must be valid JSON' });
+    }
+
+    const id = typeof parsed.id === 'string' ? parsed.id.trim() : '';
+    if (!LINE_ID_PATTERN.test(id)) {
+      return sendJson(response, 400, { error: 'Line ID must contain only letters, numbers, spaces, and hyphens.' });
+    }
+
+    let validated;
+    try {
+      validated = validateProject(parsed.project);
+    } catch (error) {
+      return sendJson(response, 400, { error: error.message });
+    }
+
+    try {
+      await readFile(lineFilePath(id), 'utf8');
+      return sendJson(response, 409, { error: `A line named "${id}" already exists.` });
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+
+    await writeFile(lineFilePath(id), `${JSON.stringify(validated, null, 2)}\n`, 'utf8');
+    return sendJson(response, 201, { id, ...validated });
+  }
+
   const match = pathname.match(/^\/api\/lines\/([^/]+)$/);
   if (!match) return sendJson(response, 404, { error: 'Endpoint not found' });
 

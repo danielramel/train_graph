@@ -43,8 +43,11 @@ const renderLinePicker = (lines, loading) => `
       <div><strong>RailGraph</strong><small>TRAIN GRAPH CREATOR</small></div>
     </div>
     <div class="line-picker-header">
-      <div class="eyebrow"><span class="eyebrow-line"></span> PROJECTS</div>
-      <h1>Choose a line</h1>
+      <div>
+        <div class="eyebrow"><span class="eyebrow-line"></span> PROJECTS</div>
+        <h1>Choose a line</h1>
+      </div>
+      <button class="button button-primary" type="button" data-action="open-line-dialog"><span>＋</span> New line</button>
     </div>
     ${loading
       ? '<div class="empty-state">Loading lines…</div>'
@@ -65,6 +68,31 @@ const renderLinePicker = (lines, loading) => `
           `;
         }).join('')}</div>`}
   </main>
+`;
+
+const renderNewLineDialog = (state) => `
+  <div class="group-dialog-backdrop">
+    <section class="group-dialog" role="dialog" aria-modal="true" aria-labelledby="line-dialog-title">
+      <div class="group-dialog-header">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> NEW PROJECT</div>
+          <h2 id="line-dialog-title">Create a line</h2>
+        </div>
+        <button class="group-dialog-close" type="button" data-action="close-line-dialog" aria-label="Close dialog">×</button>
+      </div>
+      <form data-form="new-line">
+        <label class="group-dialog-field">
+          <span>LINE NAME</span>
+          <input id="line-name" name="name" placeholder="My railway line" required maxlength="100" />
+        </label>
+        ${state.lineDialogError ? `<p class="group-dialog-error" role="alert">${escapeHtml(state.lineDialogError)}</p>` : ''}
+        <div class="group-dialog-actions">
+          <button class="button button-secondary" type="button" data-action="close-line-dialog">Cancel</button>
+          <button class="button button-primary" type="submit">Create line</button>
+        </div>
+      </form>
+    </section>
+  </div>
 `;
 
 const renderInfrastructurePanel = (project) => {
@@ -532,7 +560,12 @@ const renderWorkspace = (state) => {
 
 export const renderApp = (state) => {
   if (state.page === 'error') return renderErrorView(state.error);
-  if (state.page === 'picker') return renderLinePicker(state.lines, state.loading);
+  if (state.page === 'picker') {
+    return `
+      ${renderLinePicker(state.lines, state.loading)}
+      ${state.lineDialogOpen ? renderNewLineDialog(state) : ''}
+    `;
+  }
   if (state.loading) return '<main class="line-picker"><div class="empty-state">Loading line…</div></main>';
   return renderWorkspace(state);
 };

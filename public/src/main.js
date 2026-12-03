@@ -1,4 +1,4 @@
-import { fetchLine, fetchLines, saveLine } from './api.js';
+import { createLine, fetchLine, fetchLines, saveLine } from './api.js';
 import {
   addStation,
   addTrainGroup,
@@ -41,7 +41,15 @@ const downloadBlob = (blob, filename) => {
 };
 
 const createApp = (root) => {
-  let state = { page: 'picker', lines: [], loading: true, groupDialogOpen: false, groupDialogError: '' };
+  let state = {
+    page: 'picker',
+    lines: [],
+    loading: true,
+    groupDialogOpen: false,
+    groupDialogError: '',
+    lineDialogOpen: false,
+    lineDialogError: '',
+  };
   let saveTimer = null;
   let projectRevision = 0;
   let saveInProgress = false;
@@ -213,6 +221,29 @@ const createApp = (root) => {
 
     const { action } = actionEl.dataset;
 
+    if (action === 'open-line-dialog') {
+      setState((current) => ({
+        ...current,
+        lineDialogOpen: true,
+        lineDialogError: '',
+      }));
+      requestAnimationFrame(() => {
+        const input = root.querySelector('#line-name');
+        input?.focus();
+        input?.select();
+      });
+      return;
+    }
+
+    if (action === 'close-line-dialog') {
+      setState((current) => ({
+        ...current,
+        lineDialogOpen: false,
+        lineDialogError: '',
+      }));
+      return;
+    }
+
     if (action === 'add-station') {
       const id = createId('station');
       updateProject(
@@ -347,6 +378,57 @@ const createApp = (root) => {
   };
 
   const handleSubmit = (event) => {
+    const lineForm = event.target.closest('[data-form="new-line"]');
+    if (lineForm) {
+      event.preventDefault();
+      const name = String(new FormData(lineForm).get('name') ?? '').trim();
+      if (!name) {
+        setState((current) => ({ ...current, lineDialogError: 'Enter a line name.' }));
+        return;
+      }
+
+      const lineId = slugify(name);
+      if (!lineId) {
+        setState((current) => ({
+          ...current,
+          lineDialogError: 'Use at least one letter or number in the line name.',
+        }));
+        return;
+      }
+
+      const project = {
+        name,
+        stations: [
+          {
+            id: 'station-1',
+            name: 'Origin',
+            distance: 0,
+            speed: 80,
+            tracks: 1,
+            stoppable: true,
+            sectionTracks: 2,
+          },
+          {
+            id: 'station-2',
+            name: 'Destination',
+            distance: 10,
+            speed: 0,
+            tracks: 1,
+            stoppable: true,
+            sectionTracks: 2,
+          },
+        ],
+        trainGroups: [],
+      };
+
+      createLine(lineId, project)
+        .then(() => navigate(`/?line=${encodeURIComponent(lineId)}&view=infrastructure`))
+        .catch((error) => {
+          setState((current) => ({ ...current, lineDialogError: error.message }));
+        });
+      return;
+    }
+
     const form = event.target.closest('[data-form="train-group"]');
     if (!form) return;
     event.preventDefault();
@@ -391,6 +473,15 @@ const createApp = (root) => {
   };
 
   const handleKeydown = (event) => {
+    if (event.key === 'Escape' && state.lineDialogOpen) {
+      setState((current) => ({
+        ...current,
+        lineDialogOpen: false,
+        lineDialogError: '',
+      }));
+      return;
+    }
+
     if (event.key === 'Escape' && state.groupDialogOpen) {
       setState((current) => ({
         ...current,
@@ -410,6 +501,14 @@ const createApp = (root) => {
   root.addEventListener('submit', handleSubmit);
   root.addEventListener('click', (event) => {
     if (event.target.matches('.group-dialog-backdrop')) {
+      if (state.lineDialogOpen) {
+        setState((current) => ({
+          ...current,
+          lineDialogOpen: false,
+          lineDialogError: '',
+        }));
+        return;
+      }
       setState((current) => ({
         ...current,
         groupDialogOpen: false,
