@@ -103,10 +103,7 @@ export const buildTrainGraph = (stations, trains) => {
       const dwellBar = xEnd - xStart > 1
         ? `<line x1="${xStart}" y1="${yPos}" x2="${xEnd}" y2="${yPos}" stroke="${color}" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"/>`
         : '';
-      const stopDot = row.stop
-        ? `<circle cx="${xStart}" cy="${yPos}" r="4" fill="#fff" stroke="${color}" stroke-width="2"/>`
-        : '';
-      return `${dwellBar}${stopDot}`;
+      return dwellBar;
     }).join('');
 
     return [
