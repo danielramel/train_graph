@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateProject } from './public/src/schema.js';
@@ -9,6 +9,7 @@ const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 const LINES_DIR = path.join(ROOT_DIR, 'lines');
 const PORT = 3000;
 const LINE_ID_PATTERN = /^[a-z0-9-]+(?: [a-z0-9-]+)*$/i;
+const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 
 const MIME_TYPES = Object.freeze({
   '.css': 'text/css; charset=utf-8',
@@ -29,7 +30,16 @@ const sendText = (response, status, text) => {
 
 const readRequestBody = async (request) => {
   const chunks = [];
-  for await (const chunk of request) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > MAX_REQUEST_BYTES) {
+      const error = new RangeError('Request body too large');
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
   return Buffer.concat(chunks).toString('utf8');
 };
 
@@ -38,6 +48,18 @@ const lineFilePath = (id) => path.join(LINES_DIR, `${id}.json`);
 const readLine = async (id) => {
   const raw = await readFile(lineFilePath(id), 'utf8');
   return { id, ...validateProject(JSON.parse(raw)) };
+};
+
+const writeLine = async (id, project) => {
+  const target = lineFilePath(id);
+  const temp = `${target}.${process.pid}.tmp`;
+  try {
+    await writeFile(temp, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
+    await rename(temp, target);
+  } catch (error) {
+    await unlink(temp).catch(() => {});
+    throw error;
+  }
 };
 
 const readAllLines = async () => {
@@ -76,9 +98,17 @@ const handleApiRequest = async (request, response, pathname) => {
   }
 
   if (request.method === 'PUT') {
+    let raw;
+    try {
+      raw = await readRequestBody(request);
+    } catch (error) {
+      if (error.statusCode === 413) return sendJson(response, 413, { error: error.message });
+      throw error;
+    }
+
     let parsed;
     try {
-      parsed = JSON.parse(await readRequestBody(request));
+      parsed = JSON.parse(raw);
     } catch {
       return sendJson(response, 400, { error: 'Request body must be valid JSON' });
     }
@@ -90,7 +120,7 @@ const handleApiRequest = async (request, response, pathname) => {
       return sendJson(response, 400, { error: error.message });
     }
 
-    await writeFile(lineFilePath(id), `${JSON.stringify(validated, null, 2)}\n`, 'utf8');
+    await writeLine(id, validated);
     return sendJson(response, 200, { id, ...validated });
   }
 

@@ -14,6 +14,11 @@ import {
 import { createId, parseTime, slugify } from './utils.js';
 import { DEFAULT_GROUP_DEPARTURE, renderApp } from './view.js';
 import { MAX_GROUP_INTERVAL_MINUTES, MAX_GROUP_SERVICES } from './constants.js';
+import {
+  isValidGroupName,
+  isValidIntervalMinutes,
+  isValidServiceCount,
+} from './validation.js';
 
 const VALID_VIEWS = Object.freeze(['infrastructure', 'timetable', 'graph']);
 const SAVE_DEBOUNCE_MS = 260;
@@ -356,9 +361,8 @@ const createApp = (root) => {
       setState((current) => ({ ...current, groupDialogError: error.message }));
       return;
     }
-    if (!name || !Number.isInteger(serviceCount) || serviceCount < 1 || serviceCount > MAX_GROUP_SERVICES
-      || !Number.isInteger(intervalMinutes) || intervalMinutes < 1
-      || intervalMinutes > MAX_GROUP_INTERVAL_MINUTES) {
+    if (!isValidGroupName(name) || !isValidServiceCount(serviceCount)
+      || !isValidIntervalMinutes(intervalMinutes)) {
       setState((current) => ({
         ...current,
         groupDialogError: `Enter a name, 1–${MAX_GROUP_SERVICES} services, and an interval from 1–${MAX_GROUP_INTERVAL_MINUTES} minutes.`,

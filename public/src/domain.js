@@ -3,6 +3,14 @@ import {
   MAX_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_SERVICES,
 } from './constants.js';
+import {
+  isFiniteNumber,
+  isNonEmptyString,
+  isValidGroupName,
+  isValidIntervalMinutes,
+  isValidServiceCount,
+  isValidTracks,
+} from './validation.js';
 
 export const getTrainStations = (stations, direction) => (
   direction === -1 ? [...stations].reverse() : stations
@@ -162,6 +170,22 @@ const createRouteTimetable = (
   return rows;
 };
 
+const retimeTrain = (stations, nextStations, train, patch = {}) => {
+  const oldRoute = getTrainRoute(stations, train);
+  const nextTrain = { ...train, ...patch };
+  const nextRoute = getTrainRoute(nextStations, nextTrain);
+  return {
+    ...nextTrain,
+    timetable: createRouteTimetable(
+      nextStations,
+      nextTrain,
+      nextRoute,
+      train.timetable[0].arrival,
+      oldRoute,
+    ),
+  };
+};
+
 export const calculateInfrastructureStats = (stations) => {
   const totalDistance = stations[stations.length - 1].distance;
   const sectionCount = stations.length - 1;
@@ -227,20 +251,9 @@ export const addStation = (project, { id, name }) => {
 
   const nextStations = insertAt(project.stations, terminalIndex, newStation);
 
-  const nextTrains = project.trainGroups.map((train) => {
-    const oldRoute = getTrainRoute(project.stations, train);
-    const nextRoute = getTrainRoute(nextStations, train);
-    return {
-      ...train,
-      timetable: createRouteTimetable(
-        nextStations,
-        train,
-        nextRoute,
-        train.timetable[0].arrival,
-        oldRoute,
-      ),
-    };
-  });
+  const nextTrains = project.trainGroups.map((train) => (
+    retimeTrain(project.stations, nextStations, train)
+  ));
 
   return { ...project, stations: nextStations, trainGroups: nextTrains };
 };
@@ -271,38 +284,19 @@ export const deleteStation = (project, stationId) => {
       }
     }
 
-    let nextRouteBounds = getRouteBounds(
+    if (!getRouteBounds(
       nextStations,
       train.direction,
       originStationId,
       terminusStationId,
-    );
-    if (!nextRouteBounds) {
+    )) {
       originStationId = directedStations[0].id;
       terminusStationId = directedStations[directedStations.length - 1].id;
-      nextRouteBounds = getRouteBounds(
-        nextStations,
-        train.direction,
-        originStationId,
-        terminusStationId,
-      );
     }
-    const nextRoute = nextRouteBounds.directedStations.slice(
-      nextRouteBounds.originIndex,
-      nextRouteBounds.terminusIndex + 1,
-    );
-    return {
-      ...train,
+    return retimeTrain(project.stations, nextStations, train, {
       originStationId,
       terminusStationId,
-      timetable: createRouteTimetable(
-        nextStations,
-        train,
-        nextRoute,
-        train.timetable[0].arrival,
-        oldRoute,
-      ),
-    };
+    });
   });
 
   return { ...project, stations: nextStations, trainGroups: nextTrains };
@@ -315,19 +309,19 @@ export const updateStation = (project, stationId, patch) => {
   const isFirst = targetIndex === 0;
   const isLast = targetIndex === project.stations.length - 1;
 
-  if ('name' in patch && (typeof patch.name !== 'string' || patch.name.trim().length === 0)) {
+  if ('name' in patch && !isNonEmptyString(patch.name)) {
     return project;
   }
-  if ('tracks' in patch && (!Number.isInteger(patch.tracks) || patch.tracks < 1 || patch.tracks > 4)) {
+  if ('tracks' in patch && !isValidTracks(patch.tracks)) {
     return project;
   }
-  if ('sectionTracks' in patch && (!Number.isInteger(patch.sectionTracks) || patch.sectionTracks < 1 || patch.sectionTracks > 4)) {
+  if ('sectionTracks' in patch && !isValidTracks(patch.sectionTracks)) {
     return project;
   }
-  if ('speed' in patch && (isLast || !Number.isFinite(patch.speed) || patch.speed < 1)) {
+  if ('speed' in patch && (isLast || !isFiniteNumber(patch.speed) || patch.speed < 1)) {
     return project;
   }
-  if ('distance' in patch && (isFirst || !Number.isFinite(patch.distance) || patch.distance < 0)) {
+  if ('distance' in patch && (isFirst || !isFiniteNumber(patch.distance) || patch.distance < 0)) {
     return project;
   }
 
@@ -361,20 +355,9 @@ export const updateStation = (project, stationId, patch) => {
     train.terminusStationId,
   ))) return project;
 
-  const nextTrains = project.trainGroups.map((train) => {
-    const oldRoute = getTrainRoute(project.stations, train);
-    const nextRoute = getTrainRoute(nextStations, train);
-    return {
-      ...train,
-      timetable: createRouteTimetable(
-        nextStations,
-        train,
-        nextRoute,
-        train.timetable[0].arrival,
-        oldRoute,
-      ),
-    };
-  });
+  const nextTrains = project.trainGroups.map((train) => (
+    retimeTrain(project.stations, nextStations, train)
+  ));
 
   return { ...project, stations: nextStations, trainGroups: nextTrains };
 };
@@ -386,12 +369,11 @@ export const addTrainGroup = (project, {
   serviceCount,
   intervalMinutes,
 }) => {
-  if (typeof name !== 'string' || !name.trim()) throw new TypeError('Train group name is required');
-  if (!Number.isInteger(serviceCount) || serviceCount < 1 || serviceCount > MAX_GROUP_SERVICES) {
+  if (!isValidGroupName(name)) throw new TypeError('Train group name is required');
+  if (!isValidServiceCount(serviceCount)) {
     throw new RangeError(`Train group service count must be between 1 and ${MAX_GROUP_SERVICES}`);
   }
-  if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1
-    || intervalMinutes > MAX_GROUP_INTERVAL_MINUTES) {
+  if (!isValidIntervalMinutes(intervalMinutes)) {
     throw new RangeError(`Train group interval must be between 1 and ${MAX_GROUP_INTERVAL_MINUTES} minutes`);
   }
   parseTime(startTime);
@@ -418,26 +400,17 @@ export const updateTrainRoute = (project, trainId, originStationId, terminusStat
   const train = project.trainGroups.find((item) => item.id === trainId);
   if (!train) return project;
 
-  const bounds = getRouteBounds(
+  if (!getRouteBounds(
     project.stations,
     train.direction,
     originStationId,
     terminusStationId,
-  );
-  if (!bounds) return project;
+  )) return project;
 
-  const nextRoute = bounds.directedStations.slice(bounds.originIndex, bounds.terminusIndex + 1);
-  const nextTrain = {
-    ...train,
+  const nextTrain = retimeTrain(project.stations, project.stations, train, {
     originStationId,
     terminusStationId,
-    timetable: createRouteTimetable(
-      project.stations,
-      train,
-      nextRoute,
-      train.timetable[0].arrival,
-    ),
-  };
+  });
   return {
     ...project,
     trainGroups: project.trainGroups.map((item) => (item.id === trainId ? nextTrain : item)),
@@ -462,13 +435,9 @@ export const expandTrainGroups = (trainGroups) => trainGroups.flatMap((group) =>
 ));
 
 export const updateTrainGroup = (project, trainId, patch) => {
-  if ('name' in patch && (typeof patch.name !== 'string' || !patch.name.trim())) return project;
-  if ('serviceCount' in patch
-    && (!Number.isInteger(patch.serviceCount) || patch.serviceCount < 1
-      || patch.serviceCount > MAX_GROUP_SERVICES)) return project;
-  if ('intervalMinutes' in patch
-    && (!Number.isInteger(patch.intervalMinutes) || patch.intervalMinutes < 1
-      || patch.intervalMinutes > MAX_GROUP_INTERVAL_MINUTES)) return project;
+  if ('name' in patch && !isValidGroupName(patch.name)) return project;
+  if ('serviceCount' in patch && !isValidServiceCount(patch.serviceCount)) return project;
+  if ('intervalMinutes' in patch && !isValidIntervalMinutes(patch.intervalMinutes)) return project;
 
   return {
     ...project,

@@ -4,27 +4,28 @@ import {
   MAX_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_SERVICES,
 } from './constants.js';
-
-const assert = (condition, message) => {
-  if (!condition) throw new Error(message);
-};
-
-const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0;
+import {
+  assert,
+  isFiniteNumber,
+  isNonEmptyString,
+  isPlainObject,
+  isValidIntervalMinutes,
+  isValidSectionTracks,
+  isValidServiceCount,
+  isValidTracks,
+} from './validation.js';
 
 const validateStation = (station, index, totalCount) => {
   assert(isPlainObject(station), `Station at index ${index} must be an object`);
   assert(isNonEmptyString(station.id), `Station at index ${index} requires a non-empty id`);
   assert(isNonEmptyString(station.name), `Station "${station.id}" requires a non-empty name`);
-  assert(typeof station.distance === 'number' && Number.isFinite(station.distance) && station.distance >= 0,
+  assert(isFiniteNumber(station.distance) && station.distance >= 0,
     `Station "${station.id}" requires a non-negative finite distance`);
-  assert(typeof station.speed === 'number' && Number.isFinite(station.speed),
+  assert(isFiniteNumber(station.speed),
     `Station "${station.id}" requires a finite speed`);
-  assert(Number.isInteger(station.tracks) && station.tracks >= 1 && station.tracks <= 4,
+  assert(isValidTracks(station.tracks),
     `Station "${station.id}" tracks must be an integer between 1 and 4`);
-  assert(
-    typeof station.sectionTracks === 'undefined'
-      || (Number.isInteger(station.sectionTracks) && station.sectionTracks >= 1 && station.sectionTracks <= 4),
+  assert(isValidSectionTracks(station.sectionTracks),
     `Station "${station.id}" section tracks must be an integer between 1 and 4`,
   );
 
@@ -72,12 +73,10 @@ const validateTrainGroup = (group, index, stations) => {
   assert(isNonEmptyString(group.name), `Train group "${group.id}" requires a non-empty name`);
   assert(group.direction === 1 || group.direction === -1,
     `Train group "${group.id}" direction must be 1 or -1`);
-  assert(Number.isInteger(group.serviceCount) && group.serviceCount >= 1
-    && group.serviceCount <= MAX_GROUP_SERVICES,
-  `Train group "${group.id}" service count must be between 1 and ${MAX_GROUP_SERVICES}`);
-  assert(Number.isInteger(group.intervalMinutes) && group.intervalMinutes >= 1
-    && group.intervalMinutes <= MAX_GROUP_INTERVAL_MINUTES,
-  `Train group "${group.id}" interval must be between 1 and ${MAX_GROUP_INTERVAL_MINUTES} minutes`);
+  assert(isValidServiceCount(group.serviceCount),
+    `Train group "${group.id}" service count must be between 1 and ${MAX_GROUP_SERVICES}`);
+  assert(isValidIntervalMinutes(group.intervalMinutes),
+    `Train group "${group.id}" interval must be between 1 and ${MAX_GROUP_INTERVAL_MINUTES} minutes`);
 
   const routeStations = group.direction === 1 ? stations : [...stations].reverse();
   const hasOrigin = typeof group.originStationId === 'string';

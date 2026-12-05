@@ -62,10 +62,9 @@ export const buildTrainGraph = (stations, trains) => {
     const minute = startMinutes + (step * gridStepMinutes);
     const xPos = scaleX(minute);
     const isLabelMark = minute % labelStepMinutes === 0;
-    const isHalfHourMark = minute % labelStepMinutes === 0;
     const isHourMark = minute % 60 === 0;
-    const gridStroke = isHourMark ? '#d4dae3' : isHalfHourMark ? '#dfe4ea' : '#edf0f4';
-    const gridStrokeWidth = isHourMark || isHalfHourMark ? '1.5' : '1';
+    const gridStroke = isHourMark ? '#d4dae3' : isLabelMark ? '#dfe4ea' : '#edf0f4';
+    const gridStrokeWidth = isHourMark || isLabelMark ? '1.5' : '1';
     return [
       `<line x1="${xPos}" y1="${margin.top}" x2="${xPos}" y2="${margin.top + plotHeight}" stroke="${gridStroke}" stroke-width="${gridStrokeWidth}"/>`,
       isLabelMark

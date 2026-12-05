@@ -12,6 +12,8 @@ import {
   DEFAULT_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_SERVICES,
+  MAX_TRACKS,
+  MIN_TRACKS,
 } from './constants.js';
 
 const WORKSPACE_VIEWS = Object.freeze([
@@ -105,8 +107,8 @@ const renderInfrastructurePanel = (project) => {
             class="inline-input tracks-input"
             data-station-field="tracks"
             type="number"
-            min="1"
-            max="4"
+            min="${MIN_TRACKS}"
+            max="${MAX_TRACKS}"
             step="1"
             value="${station.tracks}"
             aria-label="${escapeHtml(station.name)} number of platforms"
@@ -136,8 +138,8 @@ const renderInfrastructurePanel = (project) => {
                   class="inline-input tracks-input"
                   data-station-field="sectionTracks"
                   type="number"
-                  min="1"
-                  max="4"
+                  min="${MIN_TRACKS}"
+                  max="${MAX_TRACKS}"
                   step="1"
                   value="${sectionTracks}"
                   aria-label="${escapeHtml(sectionName)} number of tracks"
