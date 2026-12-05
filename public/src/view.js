@@ -324,13 +324,29 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
         <div class="timetable-summary">
           <div class="summary-item">
             <span class="summary-label">DEPARTURE</span>
-            <input
-              class="global-departure-input"
-              data-train-field="departure"
-              type="time"
-              value="${summary.departure}"
-              aria-label="Origin departure time"
-            />
+            <div class="departure-stepper">
+              <button
+                class="departure-step"
+                type="button"
+                data-action="step-departure"
+                data-step="-1"
+                aria-label="Depart one minute earlier"
+              >‹</button>
+              <input
+                class="global-departure-input"
+                data-train-field="departure"
+                type="time"
+                value="${summary.departure}"
+                aria-label="Origin departure time"
+              />
+              <button
+                class="departure-step"
+                type="button"
+                data-action="step-departure"
+                data-step="1"
+                aria-label="Depart one minute later"
+              >›</button>
+            </div>
           </div>
           <span class="summary-divider"></span>
           <div class="summary-item">

@@ -11,7 +11,7 @@ import {
   updateTimetableRow,
   updateTrainDeparture,
 } from './domain.js';
-import { createId, parseTime, slugify } from './utils.js';
+import { createId, formatTime, parseTime, slugify } from './utils.js';
 import { DEFAULT_GROUP_DEPARTURE, renderApp } from './view.js';
 import { MAX_GROUP_INTERVAL_MINUTES, MAX_GROUP_SERVICES } from './constants.js';
 import {
@@ -276,6 +276,15 @@ const createApp = (root) => {
 
     if (action === 'reverse-train') {
       updateProject((project) => reverseTrain(project, state.selectedTrainGroupId));
+      return;
+    }
+
+    if (action === 'step-departure') {
+      const step = Number(actionEl.dataset.step);
+      const train = state.project.trainGroups.find((item) => item.id === state.selectedTrainGroupId);
+      if (!train || !Number.isInteger(step)) return;
+      const nextDeparture = formatTime(parseTime(train.timetable[0].arrival) + step);
+      updateProject((project) => updateTrainDeparture(project, train.id, nextDeparture));
       return;
     }
 
