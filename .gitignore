@@ -1,2 +1,4 @@
 /lines
-.github
+node_modules
+.github/*
+!.github/workflows

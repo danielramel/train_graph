@@ -1,5 +1,12 @@
 import { validateProject } from './schema.js';
 
+/** @typedef {import('./types.js').LineSummary} LineSummary */
+/** @typedef {import('./types.js').Project} Project */
+
+/**
+ * @param {Response} response
+ * @returns {Promise<any>}
+ */
 const parseJsonResponse = async (response) => {
   const payload = await response.json();
   if (!response.ok) {
@@ -8,6 +15,7 @@ const parseJsonResponse = async (response) => {
   return payload;
 };
 
+/** @returns {Promise<LineSummary[]>} */
 export const fetchLines = async () => {
   const response = await fetch('/api/lines');
   const data = await parseJsonResponse(response);
@@ -17,12 +25,21 @@ export const fetchLines = async () => {
   }));
 };
 
+/**
+ * @param {string} lineId
+ * @returns {Promise<Project>}
+ */
 export const fetchLine = async (lineId) => {
   const response = await fetch(`/api/lines/${encodeURIComponent(lineId)}`);
   const data = await parseJsonResponse(response);
   return validateProject(data);
 };
 
+/**
+ * @param {string} lineId
+ * @param {Project} project
+ * @returns {Promise<Project>}
+ */
 export const saveLine = async (lineId, project) => {
   const validated = validateProject(project);
   const response = await fetch(`/api/lines/${encodeURIComponent(lineId)}`, {

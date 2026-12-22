@@ -1,6 +1,12 @@
 import { escapeHtml, formatTime, parseTime } from './utils.js';
 import { projectTimetableRows } from './domain.js';
 
+/** @typedef {import('./types.js').ExpandedTrainService} ExpandedTrainService */
+/** @typedef {import('./types.js').GraphResult} GraphResult */
+/** @typedef {import('./types.js').Station} Station */
+/** @typedef {import('./types.js').TimetableProjectionRow} TimetableProjectionRow */
+/** @typedef {TimetableProjectionRow & { arrivalMinute: number, departureMinute: number }} TimelinePoint */
+
 export const TRAIN_COLORS = Object.freeze([
   '#ef865b',
   '#4d82c4',
@@ -16,6 +22,11 @@ const DIMENSIONS = Object.freeze({
   gridStepMinutes: 5,
 });
 
+/**
+ * @param {TimetableProjectionRow[]} rows
+ * @param {number} [serviceStartMinute]
+ * @returns {TimelinePoint[]}
+ */
 const toTimelinePoints = (rows, serviceStartMinute) => (
   rows.reduce((acc, item, index) => {
     const arrivalMinute = index === 0
@@ -23,9 +34,15 @@ const toTimelinePoints = (rows, serviceStartMinute) => (
       : acc[index - 1].departureMinute + item.run;
     const departureMinute = arrivalMinute + item.row.dwell;
     return [...acc, { ...item, arrivalMinute, departureMinute }];
-  }, [])
+  }, /** @type {TimelinePoint[]} */ ([]))
 );
 
+/**
+ * @param {Station[]} stations
+ * @param {ExpandedTrainService[]} trains
+ * @param {{ height?: number }} [options]
+ * @returns {GraphResult}
+ */
 export const buildTrainGraph = (stations, trains, options = {}) => {
   const { margin, labelStepMinutes, gridStepMinutes } = DIMENSIONS;
   const totalDistance = stations[stations.length - 1].distance;
@@ -49,13 +66,16 @@ export const buildTrainGraph = (stations, trains, options = {}) => {
   const width = Math.min(2200, Math.max(1400, margin.left + margin.right + Math.round(totalMinutes * 5)));
   const stationRowHeight = 28;
   const defaultHeight = Math.min(1200, Math.max(420, margin.top + margin.bottom + ((stations.length - 1) * stationRowHeight)));
-  const height = Number.isFinite(options.height)
-    ? Math.max(240, Math.round(options.height))
+  const requestedHeight = options.height;
+  const height = typeof requestedHeight === 'number' && Number.isFinite(requestedHeight)
+    ? Math.max(240, Math.round(requestedHeight))
     : defaultHeight;
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = height - margin.top - margin.bottom;
 
+  /** @param {number} minute @returns {number} */
   const scaleX = (minute) => margin.left + ((minute - startMinutes) / totalMinutes) * plotWidth;
+  /** @param {number} distance @returns {number} */
   const scaleY = (distance) => (
     margin.top + (totalDistance === 0 ? 0 : (distance / totalDistance) * plotHeight)
   );
@@ -98,7 +118,7 @@ export const buildTrainGraph = (stations, trains, options = {}) => {
       })
       .join(' ');
 
-    const markers = points.map(({ station, row, arrivalMinute, departureMinute }) => {
+    const markers = points.map(({ station, arrivalMinute, departureMinute }) => {
       const xStart = scaleX(arrivalMinute);
       const xEnd = scaleX(departureMinute);
       const yPos = scaleY(station.distance);

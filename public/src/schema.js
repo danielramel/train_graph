@@ -6,11 +6,7 @@ import {
   MAX_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_SERVICES,
 } from './constants.js';
-import {
-  estimateRunningTime,
-  getCalculationStations,
-  recalculateTimetable,
-} from './domain.js';
+import { recalculateTrainTimetable } from './domain.js';
 import {
   assert,
   isFiniteNumber,
@@ -24,6 +20,20 @@ import {
   isValidTracks,
 } from './validation.js';
 
+/** @typedef {import('./types.js').Project} Project */
+/** @typedef {import('./types.js').Station} Station */
+/** @typedef {import('./types.js').TimetableRow} TimetableRow */
+/** @typedef {import('./types.js').TrainGroup} TrainGroup */
+
+/**
+ * Validate and normalize a persisted station. This is the boundary check for
+ * data loaded from disk or from the API; domain mutation guards can assume
+ * these invariants hold afterwards.
+ * @param {unknown} station
+ * @param {number} index
+ * @param {number} totalCount
+ * @returns {Station}
+ */
 const validateStation = (station, index, totalCount) => {
   assert(isPlainObject(station), `Station at index ${index} must be an object`);
   assert(isNonEmptyString(station.id), `Station at index ${index} requires a non-empty id`);
@@ -57,32 +67,42 @@ const validateStation = (station, index, totalCount) => {
   };
 };
 
+/**
+ * @param {unknown} row
+ * @param {number} index
+ * @param {number} stationCount
+ * @param {string} groupId
+ * @returns {TimetableRow}
+ */
 const validateTimetableRow = (row, index, stationCount, groupId) => {
   assert(isPlainObject(row), `Timetable row ${index} on train group "${groupId}" must be an object`);
+  assert(typeof row.arrival === 'string', `Timetable row ${index} on train group "${groupId}" requires an arrival time`);
   parseTime(row.arrival);
   assert('reserveTime' in row || 'extraRun' in row || 'run' in row,
     `Timetable row ${index} on train group "${groupId}" requires reserve time`);
-  const reserveTime = 'reserveTime' in row
+  const rawReserveTime = 'reserveTime' in row
     ? row.reserveTime
     : 'extraRun' in row
       ? row.extraRun
       : 0;
-  assert(Number.isInteger(reserveTime),
+  assert(typeof rawReserveTime === 'number' && Number.isInteger(rawReserveTime),
     `Timetable row ${index} on train group "${groupId}" reserve time must be an integer`);
-  assert(Number.isInteger(row.dwell), `Timetable row ${index} on train group "${groupId}" dwell must be an integer`);
+  assert(typeof row.dwell === 'number' && Number.isInteger(row.dwell),
+    `Timetable row ${index} on train group "${groupId}" dwell must be an integer`);
   assert(typeof row.stops === 'undefined' || typeof row.stops === 'boolean',
     `Timetable row ${index} on train group "${groupId}" stops must be a boolean`);
   assert(typeof row.sectionStops === 'undefined'
-    || (Number.isInteger(row.sectionStops) && row.sectionStops >= 0),
+    || (typeof row.sectionStops === 'number' && Number.isInteger(row.sectionStops) && row.sectionStops >= 0),
   `Timetable row ${index} on train group "${groupId}" section stops must be a non-negative integer`);
   const isFirst = index === 0;
   const isLast = index === stationCount - 1;
-  assert(isFirst ? reserveTime === 0 : reserveTime >= 0,
+  assert(isFirst ? rawReserveTime === 0 : rawReserveTime >= 0,
     `Timetable row ${index} on train group "${groupId}" has invalid reserve time`);
   assert(isFirst || isLast ? row.dwell === 0 : row.dwell >= 0,
     `Timetable row ${index} on train group "${groupId}" has invalid dwell time`);
   const stops = row.dwell > 0 ? true : (typeof row.stops === 'boolean' ? row.stops : true);
-  const sectionStops = isFirst ? 0 : (row.sectionStops ?? 0);
+  const sectionStops = isFirst ? 0 : (typeof row.sectionStops === 'number' ? row.sectionStops : 0);
+  const reserveTime = rawReserveTime;
 
   return {
     arrival: row.arrival,
@@ -93,6 +113,14 @@ const validateTimetableRow = (row, index, stationCount, groupId) => {
   };
 };
 
+/**
+ * Validate a persisted train group, migrate legacy fields, and normalize its
+ * timetable using the shared domain calculation.
+ * @param {unknown} group
+ * @param {number} index
+ * @param {Station[]} stations
+ * @returns {TrainGroup}
+ */
 const validateTrainGroup = (group, index, stations) => {
   assert(isPlainObject(group), `Train group at index ${index} must be an object`);
   assert(isNonEmptyString(group.id), `Train group at index ${index} requires a non-empty id`);
@@ -110,14 +138,20 @@ const validateTrainGroup = (group, index, stations) => {
   assert(isValidDeceleration(deceleration),
     `Train group "${group.id}" deceleration must be at least 0.1 m/s²`);
 
+  const groupId = group.id.trim();
+  const groupName = group.name.trim();
   const routeStations = group.direction === 1 ? stations : [...stations].reverse();
-  const hasOrigin = typeof group.originStationId === 'string';
-  const hasTerminus = typeof group.terminusStationId === 'string';
+  const rawOriginStationId = group.originStationId;
+  const rawTerminusStationId = group.terminusStationId;
+  const hasOrigin = typeof rawOriginStationId === 'string';
+  const hasTerminus = typeof rawTerminusStationId === 'string';
   assert(hasOrigin === hasTerminus,
-    `Train group "${group.id}" must define both originStationId and terminusStationId`);
-  const originStationId = hasOrigin ? group.originStationId.trim() : routeStations[0].id;
-  const terminusStationId = hasTerminus
-    ? group.terminusStationId.trim()
+    `Train group "${groupId}" must define both originStationId and terminusStationId`);
+  const originStationId = typeof rawOriginStationId === 'string'
+    ? rawOriginStationId.trim()
+    : routeStations[0].id;
+  const terminusStationId = typeof rawTerminusStationId === 'string'
+    ? rawTerminusStationId.trim()
     : routeStations[routeStations.length - 1].id;
   const originIndex = routeStations.findIndex((station) => station.id === originStationId);
   const terminusIndex = routeStations.findIndex((station) => station.id === terminusStationId);
@@ -127,26 +161,17 @@ const validateTrainGroup = (group, index, stations) => {
     `Train group "${group.id}" terminus must follow its origin in the selected direction`);
 
   const routeLength = terminusIndex - originIndex + 1;
-  assert(Array.isArray(group.timetable) && group.timetable.length === routeLength,
+  const rawTimetable = group.timetable;
+  assert(Array.isArray(rawTimetable) && rawTimetable.length === routeLength,
     `Train group "${group.id}" timetable length must match its route (${routeLength})`);
 
-  const validatedRows = group.timetable.map((row, rowIndex) => (
-    validateTimetableRow(row, rowIndex, routeLength, group.id)
+  const validatedRows = rawTimetable.map((row, rowIndex) => (
+    validateTimetableRow(row, rowIndex, routeLength, groupId)
   ));
-  const calcStations = getCalculationStations(stations, group.direction);
-  const baseRuns = validatedRows.map((_, rowIndex) => (
-    rowIndex === 0
-      ? 0
-      : estimateRunningTime(calcStations, originIndex + rowIndex, acceleration, deceleration, {
-        movingStart: validatedRows[rowIndex - 1].stops === false,
-        movingEnd: validatedRows[rowIndex].stops === false,
-        stops: validatedRows[rowIndex].sectionStops,
-      })
-  ));
-
-  return {
-    id: group.id.trim(),
-    name: group.name.trim(),
+  /** @type {TrainGroup} */
+  const train = {
+    id: groupId,
+    name: groupName,
     direction: group.direction,
     originStationId,
     terminusStationId,
@@ -154,10 +179,22 @@ const validateTrainGroup = (group, index, stations) => {
     intervalMinutes: group.intervalMinutes,
     acceleration,
     deceleration,
-    timetable: recalculateTimetable(validatedRows, 0, baseRuns),
+    timetable: validatedRows,
+  };
+
+  return {
+    ...train,
+    timetable: recalculateTrainTimetable(stations, train),
   };
 };
 
+/**
+ * Validate a project loaded from disk or received from the API. Also migrates
+ * legacy train fields and recomputes timetables with the current calculation
+ * rules, so callers always receive a canonical project.
+ * @param {unknown} value
+ * @returns {Project}
+ */
 export const validateProject = (value) => {
   assert(isPlainObject(value), 'Project must be an object');
   assert(isNonEmptyString(value.name), 'Project requires a non-empty name');
@@ -167,7 +204,7 @@ export const validateProject = (value) => {
     ? value.trainGroups
     : Array.isArray(value.trains)
       ? value.trains.map((train) => ({
-        ...train,
+        ...(isPlainObject(train) ? train : {}),
         serviceCount: 1,
         intervalMinutes: DEFAULT_GROUP_INTERVAL_MINUTES,
         acceleration: DEFAULT_ACCELERATION,

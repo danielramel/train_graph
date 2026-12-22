@@ -9,12 +9,10 @@ import {
 import {
   calculateInfrastructureStats,
   calculateTimetableSummary,
-  expandTrainGroups,
   getTrainRoute,
   getTrainStations,
   projectTimetableRows,
 } from './domain.js';
-import { buildTrainGraph } from './graph.js';
 import {
   DEFAULT_ACCELERATION,
   DEFAULT_DECELERATION,
@@ -27,6 +25,11 @@ import {
   MIN_TRACKS,
 } from './constants.js';
 
+/** @typedef {import('./types.js').AppState} AppState */
+/** @typedef {import('./types.js').LineSummary} LineSummary */
+/** @typedef {import('./types.js').Project} Project */
+/** @typedef {import('./types.js').WorkspaceViewState} WorkspaceViewState */
+
 const WORKSPACE_VIEWS = Object.freeze([
   { id: 'infrastructure', icon: '▥', label: 'Infrastructure' },
   { id: 'timetable', icon: '◷', label: 'Timetable' },
@@ -36,6 +39,7 @@ const WORKSPACE_VIEWS = Object.freeze([
 export const DEFAULT_GROUP_DEPARTURE = '06:40';
 export const DEFAULT_GROUP_INTERVAL = DEFAULT_GROUP_INTERVAL_MINUTES;
 
+/** @param {string} message @returns {string} */
 const renderErrorView = (message) => `
   <main class="error-view">
     <div class="brand">
@@ -49,6 +53,7 @@ const renderErrorView = (message) => `
   </main>
 `;
 
+/** @param {LineSummary[]} lines @param {boolean} loading @returns {string} */
 const renderLinePicker = (lines, loading) => `
   <main class="line-picker">
     <div class="brand">
@@ -80,6 +85,7 @@ const renderLinePicker = (lines, loading) => `
   </main>
 `;
 
+/** @param {Project} project @returns {string} */
 const renderInfrastructurePanel = (project) => {
   const stats = calculateInfrastructureStats(project.stations);
   const canDelete = project.stations.length > 2;
@@ -210,6 +216,7 @@ const renderInfrastructurePanel = (project) => {
   `;
 };
 
+/** @param {Project} project @param {string | null} selectedTrainGroupId @returns {string} */
 const renderTimetablePanel = (project, selectedTrainGroupId) => {
   const trainCards = [...project.trainGroups].sort((left, right) => (
     left.id.localeCompare(right.id, undefined, { numeric: true })
@@ -266,7 +273,7 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
         const next = rows[index + 1];
         const stops = row.stops !== false;
         const stationMarkup = `
-          <div class="timetable-row" data-row-index="${index}">
+          <div class="timetable-row" data-row-index="${index}" data-station-id="${escapeHtml(station.id)}">
             <div class="station-name">${escapeHtml(station.name)}</div>
             <div class="time-stack">
               <span class="time-cell"><strong>${isFirst ? '—' : row.arrival}</strong></span>
@@ -299,7 +306,7 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
         `;
         const segmentMarkup = next
           ? `
-            <div class="timetable-segment-row" data-row-index="${index + 1}">
+            <div class="timetable-segment-row" data-row-index="${index + 1}" data-station-id="${escapeHtml(next.station.id)}">
               <div class="field-with-unit segment-running">
                 <span class="run-value" title="Calculated running time including section stops">${next.calculatedRun}</span><span class="field-unit">min</span><span class="run-actual">(${formatSeconds(next.calculatedRunSeconds)})</span>
               </div>
@@ -461,6 +468,7 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
   `;
 };
 
+/** @param {{ groupDialogError: string }} state @returns {string} */
 const renderTrainGroupDialog = (state) => {
   return `
     <div class="group-dialog-backdrop">
@@ -507,14 +515,13 @@ const renderTrainGroupDialog = (state) => {
   `;
 };
 
+/** @param {Project} project @returns {string} */
 const renderGraphPanel = (project) => {
   const legendMarkup = `
     <span class="legend-stations"><span class="legend-dot"></span>Stations</span>
   `;
 
-  const services = expandTrainGroups(project.trainGroups);
-  const hasTrains = services.length > 0;
-  const graph = hasTrains ? buildTrainGraph(project.stations, services) : null;
+  const hasTrains = project.trainGroups.length > 0;
 
   return `
     <section class="view-panel">
@@ -531,7 +538,7 @@ const renderGraphPanel = (project) => {
         ? `
           <div class="graph-card">
             <div class="chart-wrap">
-              <svg id="train-chart" width="${graph.width}" height="${graph.height}" viewBox="${graph.viewBox}" role="img" aria-label="Train time-distance graph">${graph.markup}</svg>
+              <svg id="train-chart" role="img" aria-label="Train time-distance graph"></svg>
             </div>
           </div>
         `
@@ -540,6 +547,7 @@ const renderGraphPanel = (project) => {
   `;
 };
 
+/** @param {WorkspaceViewState} state @returns {string} */
 const renderWorkspace = (state) => {
   const { lineId, view, project, selectedTrainGroupId, saveStatus, saveError, toast } = state;
   const totalDistance = project.stations[project.stations.length - 1].distance;
@@ -600,9 +608,11 @@ const renderWorkspace = (state) => {
   `;
 };
 
+/** @param {AppState} state @returns {string} */
 export const renderApp = (state) => {
   if (state.page === 'error') return renderErrorView(state.error);
   if (state.page === 'picker') return renderLinePicker(state.lines, state.loading);
-  if (state.loading) return '<main class="line-picker"><div class="empty-state">Loading line…</div></main>';
-  return renderWorkspace(state);
+  const { project } = state;
+  if (state.loading || !project) return '<main class="line-picker"><div class="empty-state">Loading line…</div></main>';
+  return renderWorkspace({ ...state, project });
 };

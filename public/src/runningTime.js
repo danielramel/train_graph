@@ -2,6 +2,12 @@ import { DEFAULT_ACCELERATION, DEFAULT_DECELERATION } from './constants.js';
 
 const DWELL_TIME_SECONDS = 30.0;
 
+/**
+ * @param {number} distance
+ * @param {number} acceleration
+ * @param {number} deceleration
+ * @returns {number}
+ */
 const triangularTravelTime = (distance, acceleration, deceleration) => {
   if (acceleration > 0 && deceleration > 0) {
     const peakSpeed = Math.sqrt(
@@ -20,6 +26,16 @@ const triangularTravelTime = (distance, acceleration, deceleration) => {
   throw new RangeError('Cannot calculate travel time without acceleration or deceleration');
 };
 
+/**
+ * @param {number} totalDistanceKm
+ * @param {number} maxSpeedKmh
+ * @param {number} [stops]
+ * @param {boolean} [movingStart]
+ * @param {boolean} [movingEnd]
+ * @param {number} [acceleration]
+ * @param {number} [deceleration]
+ * @returns {number}
+ */
 export const calculateTravelTimeSeconds = (
   totalDistanceKm,
   maxSpeedKmh,
@@ -68,6 +84,16 @@ export const calculateTravelTimeSeconds = (
   return totalTimeSeconds;
 };
 
+/**
+ * @param {number} distanceKm
+ * @param {number} maxSpeedKmh
+ * @param {number} [acceleration]
+ * @param {number} [deceleration]
+ * @param {boolean} [movingStart]
+ * @param {boolean} [movingEnd]
+ * @param {number} [stops]
+ * @returns {import('./types.js').RunningTimeDetails}
+ */
 export const calculateSectionRunningTime = (
   distanceKm,
   maxSpeedKmh,
@@ -94,6 +120,16 @@ export const calculateSectionRunningTime = (
   };
 };
 
+/**
+ * @param {number} distanceKm
+ * @param {number} maxSpeedKmh
+ * @param {number} [acceleration]
+ * @param {number} [deceleration]
+ * @param {boolean} [movingStart]
+ * @param {boolean} [movingEnd]
+ * @param {number} [stops]
+ * @returns {number}
+ */
 export const calculateSectionRunningTimeMinutes = (
   distanceKm,
   maxSpeedKmh,
