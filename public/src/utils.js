@@ -35,6 +35,20 @@ export const durationLabel = (minutes) => {
   return `${hours}:${mins}`;
 };
 
+export const formatSeconds = (totalSeconds) => {
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) {
+    throw new RangeError(`Invalid seconds total: ${String(totalSeconds)}`);
+  }
+  const rounded = Math.floor(totalSeconds);
+  const seconds = rounded % 60;
+  const totalMinutes = Math.floor(rounded / 60);
+  const minutes = totalMinutes % 60;
+  const hours = Math.floor(totalMinutes / 60);
+  return hours > 0
+    ? `${hours}h ${minutes}m ${seconds}s`
+    : `${minutes}m ${seconds}s`;
+};
+
 export const formatNumber = (value) => {
   if (!Number.isFinite(value)) throw new RangeError(`Invalid number: ${String(value)}`);
   return Number(value).toFixed(1).replace(/\.0$/, '');

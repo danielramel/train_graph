@@ -1,4 +1,11 @@
-import { durationLabel, escapeHtml, formatNumber, formatTime, parseTime } from './utils.js';
+import {
+  durationLabel,
+  escapeHtml,
+  formatNumber,
+  formatSeconds,
+  formatTime,
+  parseTime,
+} from './utils.js';
 import {
   calculateInfrastructureStats,
   calculateTimetableSummary,
@@ -9,10 +16,14 @@ import {
 } from './domain.js';
 import { buildTrainGraph } from './graph.js';
 import {
+  DEFAULT_ACCELERATION,
+  DEFAULT_DECELERATION,
   DEFAULT_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_SERVICES,
   MAX_TRACKS,
+  MIN_ACCELERATION,
+  MIN_DECELERATION,
   MIN_TRACKS,
 } from './constants.js';
 
@@ -245,28 +256,23 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
         </option>
       `).join('');
 
-      const timetableRowsMarkup = rows.map(({ station, row, departure }, index) => {
+      const timetableRowsMarkup = rows.map(({
+        station,
+        row,
+        departure,
+      }, index) => {
         const isFirst = index === 0;
         const isLast = index === rows.length - 1;
-        return `
+        const next = rows[index + 1];
+        const stops = row.stops !== false;
+        const stationMarkup = `
           <div class="timetable-row" data-row-index="${index}">
             <div class="station-name">${escapeHtml(station.name)}</div>
-            <span class="time-cell"><strong>${isFirst ? '—' : row.arrival}</strong></span>
-            <span class="time-cell"><strong class="${isFirst ? 'teal' : ''}">${isLast ? '—' : departure}</strong></span>
-            <div class="field-with-unit">
-              ${isFirst
-                ? '<span class="field-unit">—</span>'
-                : `<input
-                    class="time-field"
-                    data-timetable-field="run"
-                    type="number"
-                    min="1"
-                    step="1"
-                    value="${row.run}"
-                    aria-label="Running time to ${escapeHtml(station.name)}"
-                  /><span class="field-unit">min</span>`}
+            <div class="time-stack">
+              <span class="time-cell"><strong>${isFirst ? '—' : row.arrival}</strong></span>
+              <span class="time-cell"><strong class="${isFirst ? 'teal' : ''}">${isLast ? '—' : departure}</strong></span>
             </div>
-            <div class="field-with-unit">
+            <div class="field-with-unit dwell-field">
               ${isFirst || isLast
                 ? '<span class="field-unit">—</span>'
                 : `<input
@@ -279,8 +285,50 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
                     aria-label="Dwell at ${escapeHtml(station.name)}"
                   /><span class="field-unit">min</span>`}
             </div>
+            <div class="stops-field">
+              <select
+                class="time-field stops-input ${stops ? 'stop-yes' : 'stop-no'}"
+                data-timetable-field="stops"
+                aria-label="Stops at ${escapeHtml(station.name)}"
+              >
+                <option value="true" ${stops ? 'selected' : ''}>Yes</option>
+                <option value="false" ${stops ? '' : 'selected'}>No</option>
+              </select>
+            </div>
           </div>
         `;
+        const segmentMarkup = next
+          ? `
+            <div class="timetable-segment-row" data-row-index="${index + 1}">
+              <div class="field-with-unit segment-running">
+                <span class="run-value" title="Calculated running time including section stops">${next.calculatedRun}</span><span class="field-unit">min</span><span class="run-actual">(${formatSeconds(next.calculatedRunSeconds)})</span>
+              </div>
+              <div class="field-with-unit segment-reserve">
+                <input
+                  class="time-field"
+                  data-timetable-field="reserveTime"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="${next.row.reserveTime}"
+                  aria-label="Reserve time to ${escapeHtml(next.station.name)}"
+                /><span class="field-unit">min</span>
+              </div>
+              <div class="field-with-unit segment-stops">
+                <input
+                  class="time-field"
+                  data-timetable-field="sectionStops"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="${next.row.sectionStops ?? 0}"
+                  aria-label="Stops between ${escapeHtml(station.name)} and ${escapeHtml(next.station.name)}"
+                /><span class="field-unit">stops</span>
+              </div>
+            </div>
+          `
+          : '';
+        return stationMarkup + segmentMarkup;
       }).join('');
 
       return `
@@ -309,17 +357,41 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
           </div>
         </div>
         <div class="group-settings">
-          <label class="group-setting">
-            <span>SERVICES</span>
-            <input data-train-field="serviceCount" type="number" min="1" max="${MAX_GROUP_SERVICES}" step="1" value="${activeTrain.serviceCount}" aria-label="Total services in group" />
-          </label>
-          <label class="group-setting">
-            <span>INTERVAL</span>
-            <div class="group-dialog-number">
-              <input data-train-field="intervalMinutes" type="number" min="1" max="${MAX_GROUP_INTERVAL_MINUTES}" step="1" value="${activeTrain.intervalMinutes}" aria-label="Minutes between services" />
-              <span>min</span>
+          <div class="group-settings-section">
+            <span class="group-settings-heading">SCHEDULE</span>
+            <div class="group-settings-fields">
+              <label class="group-setting">
+                <span>SERVICES</span>
+                <input data-train-field="serviceCount" type="number" min="1" max="${MAX_GROUP_SERVICES}" step="1" value="${activeTrain.serviceCount}" aria-label="Total services in group" />
+              </label>
+              <label class="group-setting">
+                <span>INTERVAL</span>
+                <div class="group-dialog-number">
+                  <input data-train-field="intervalMinutes" type="number" min="1" max="${MAX_GROUP_INTERVAL_MINUTES}" step="1" value="${activeTrain.intervalMinutes}" aria-label="Minutes between services" />
+                  <span>min</span>
+                </div>
+              </label>
             </div>
-          </label>
+          </div>
+          <div class="group-settings-section group-settings-dynamics">
+            <span class="group-settings-heading">TRAIN DYNAMICS</span>
+            <div class="group-settings-fields">
+              <label class="group-setting">
+                <span>ACCELERATION</span>
+                <div class="group-dialog-number">
+                  <input data-train-field="acceleration" type="number" min="${MIN_ACCELERATION}" step="0.1" value="${activeTrain.acceleration ?? DEFAULT_ACCELERATION}" aria-label="Train acceleration in metres per second squared" />
+                  <span>m/s²</span>
+                </div>
+              </label>
+              <label class="group-setting">
+                <span>DECELERATION</span>
+                <div class="group-dialog-number">
+                  <input data-train-field="deceleration" type="number" min="${MIN_DECELERATION}" step="0.1" value="${activeTrain.deceleration ?? DEFAULT_DECELERATION}" aria-label="Train deceleration in metres per second squared" />
+                  <span>m/s²</span>
+                </div>
+              </label>
+            </div>
+          </div>
         </div>
         <div class="timetable-summary">
           <div class="summary-item">
@@ -366,7 +438,9 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
         </div>
         <div class="table-card timetable-card">
           <div class="table-header timetable-grid">
-            <span>STATION</span><span>ARRIVAL</span><span>DEPARTURE</span><span>RUNNING TIME</span><span>DWELL</span>
+            <span>STATION</span>
+            <span class="time-stack time-stack-header"><span>ARRIVAL</span><span>DEPARTURE</span></span>
+            <span>RESERVE TIME</span><span>DWELL</span><span>STOPS</span>
           </div>
           <div>${timetableRowsMarkup}</div>
         </div>
@@ -467,7 +541,7 @@ const renderGraphPanel = (project) => {
 };
 
 const renderWorkspace = (state) => {
-  const { lineId, view, project, selectedTrainGroupId, saveStatus, saveError } = state;
+  const { lineId, view, project, selectedTrainGroupId, saveStatus, saveError, toast } = state;
   const totalDistance = project.stations[project.stations.length - 1].distance;
 
   const navMarkup = WORKSPACE_VIEWS.map((item) => {
@@ -492,7 +566,7 @@ const renderWorkspace = (state) => {
       : renderGraphPanel(project);
 
   return `
-    <div class="app-shell">
+    <div class="app-shell${view === 'graph' ? ' graph-view' : ''}">
       <aside class="sidebar">
         <div class="brand">
           <a class="brand-mark" href="/" aria-label="Go to projects" title="Projects" data-nav>
@@ -514,11 +588,13 @@ const renderWorkspace = (state) => {
               <span class="saved-dot"></span>
               <span>${escapeHtml(saveStatus)}</span>
             </span>
-            <button class="button button-primary" data-action="export-json"><span>↓</span> Export JSON</button>
           </div>
         </header>
         ${panelMarkup}
       </main>
+      ${toast
+        ? `<div class="toast is-error" role="status">${escapeHtml(toast.message)}</div>`
+        : ''}
       ${state.groupDialogOpen ? renderTrainGroupDialog(state) : ''}
     </div>
   `;

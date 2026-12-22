@@ -20,13 +20,13 @@ const toTimelinePoints = (rows, serviceStartMinute) => (
   rows.reduce((acc, item, index) => {
     const arrivalMinute = index === 0
       ? serviceStartMinute ?? parseTime(item.row.arrival)
-      : acc[index - 1].departureMinute + item.row.run;
+      : acc[index - 1].departureMinute + item.run;
     const departureMinute = arrivalMinute + item.row.dwell;
     return [...acc, { ...item, arrivalMinute, departureMinute }];
   }, [])
 );
 
-export const buildTrainGraph = (stations, trains) => {
+export const buildTrainGraph = (stations, trains, options = {}) => {
   const { margin, labelStepMinutes, gridStepMinutes } = DIMENSIONS;
   const totalDistance = stations[stations.length - 1].distance;
   const groupIds = [...new Set(trains.map((train) => train.groupId ?? train.id))];
@@ -48,7 +48,10 @@ export const buildTrainGraph = (stations, trains) => {
 
   const width = Math.min(2200, Math.max(1400, margin.left + margin.right + Math.round(totalMinutes * 5)));
   const stationRowHeight = 28;
-  const height = Math.min(1200, Math.max(420, margin.top + margin.bottom + ((stations.length - 1) * stationRowHeight)));
+  const defaultHeight = Math.min(1200, Math.max(420, margin.top + margin.bottom + ((stations.length - 1) * stationRowHeight)));
+  const height = Number.isFinite(options.height)
+    ? Math.max(240, Math.round(options.height))
+    : defaultHeight;
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = height - margin.top - margin.bottom;
 

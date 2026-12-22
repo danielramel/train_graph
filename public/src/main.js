@@ -4,6 +4,7 @@ import {
   addTrainGroup,
   deleteStation,
   deleteTrainGroup,
+  expandTrainGroups,
   reverseTrain,
   updateStation,
   updateTrainGroup,
@@ -13,6 +14,7 @@ import {
 } from './domain.js';
 import { createId, formatTime, parseTime, slugify } from './utils.js';
 import { DEFAULT_GROUP_DEPARTURE, renderApp } from './view.js';
+import { buildTrainGraph } from './graph.js';
 import { MAX_GROUP_INTERVAL_MINUTES, MAX_GROUP_SERVICES } from './constants.js';
 import {
   isValidGroupName,
@@ -46,23 +48,72 @@ const downloadBlob = (blob, filename) => {
 };
 
 const createApp = (root) => {
-  let state = { page: 'picker', lines: [], loading: true, groupDialogOpen: false, groupDialogError: '' };
+  let state = { page: 'picker', lines: [], loading: true, groupDialogOpen: false, groupDialogError: '', toast: null };
   let saveTimer = null;
+  let toastTimer = null;
+  let toastId = 0;
   let projectRevision = 0;
   let saveInProgress = false;
   let saveRequested = false;
+  let graphResizeObserver = null;
   const syncChannel = typeof BroadcastChannel === 'undefined'
     ? null
     : new BroadcastChannel('railgraph-project-sync');
 
+  const updateGraphSvg = () => {
+    if (state.page !== 'workspace' || state.view !== 'graph' || !state.project) return;
+    const wrap = root.querySelector('.chart-wrap');
+    const svg = root.querySelector('#train-chart');
+    if (!wrap || !svg) return;
+
+    const services = expandTrainGroups(state.project.trainGroups);
+    if (services.length === 0) return;
+
+    const styles = window.getComputedStyle(wrap);
+    const verticalPadding = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+    const height = Math.max(240, Math.floor(wrap.clientHeight - verticalPadding));
+    const graph = buildTrainGraph(state.project.stations, services, { height });
+
+    if (svg.getAttribute('width') === String(graph.width)
+      && svg.getAttribute('height') === String(graph.height)) {
+      return;
+    }
+
+    svg.setAttribute('width', String(graph.width));
+    svg.setAttribute('height', String(graph.height));
+    svg.setAttribute('viewBox', graph.viewBox);
+    svg.innerHTML = graph.markup;
+  };
+
+  const observeGraphHeight = () => {
+    graphResizeObserver?.disconnect();
+    graphResizeObserver = null;
+    if (state.page !== 'workspace' || state.view !== 'graph') return;
+    const wrap = root.querySelector('.chart-wrap');
+    if (!wrap) return;
+    graphResizeObserver = new ResizeObserver(updateGraphSvg);
+    graphResizeObserver.observe(wrap);
+    requestAnimationFrame(updateGraphSvg);
+  };
+
   const renderState = () => {
     if (root.querySelector(DEPARTURE_INPUT_SELECTOR) === document.activeElement) return;
     root.innerHTML = renderApp(state);
+    observeGraphHeight();
   };
 
   const setState = (updater) => {
     state = typeof updater === 'function' ? updater(state) : updater;
     renderState();
+  };
+
+  const showErrorToast = (message) => {
+    clearTimeout(toastTimer);
+    const id = ++toastId;
+    setState((current) => ({ ...current, toast: { id, message } }));
+    toastTimer = setTimeout(() => {
+      setState((current) => (current.toast?.id === id ? { ...current, toast: null } : current));
+    }, 4000);
   };
 
   const persistNow = async () => {
@@ -98,11 +149,10 @@ const createApp = (root) => {
             }
           }
         } catch (error) {
-          setState((current) => (
-            current.lineId === lineId
-              ? { ...current, saveStatus: `Save failed: ${error.message}`, saveError: true }
-              : current
-          ));
+          if (state.page === 'workspace' && state.lineId === lineId) {
+            setState((current) => ({ ...current, saveStatus: 'Saved', saveError: false }));
+            showErrorToast(`Save failed: ${error.message}`);
+          }
           break;
         }
       } while (saveRequested);
@@ -179,6 +229,7 @@ const createApp = (root) => {
       loading: true,
       saveStatus: 'Saved',
       saveError: false,
+      toast: null,
     });
 
     try {
@@ -193,6 +244,7 @@ const createApp = (root) => {
         loading: false,
         saveStatus: 'Saved',
         saveError: false,
+        toast: null,
       });
     } catch (error) {
       setState({ page: 'error', error: error.message });
@@ -288,12 +340,6 @@ const createApp = (root) => {
       return;
     }
 
-    if (action === 'export-json') {
-      const blob = new Blob([JSON.stringify(state.project, null, 2)], { type: 'application/json' });
-      downloadBlob(blob, `${slugify(state.project.name)}-railgraph.json`);
-      return;
-    }
-
     if (action === 'download-svg') {
       const svg = root.querySelector('#train-chart');
       const source = new XMLSerializer().serializeToString(svg);
@@ -329,7 +375,12 @@ const createApp = (root) => {
           const terminusStationId = field === 'terminusStationId' ? trainInput.value : train.terminusStationId;
           return updateTrainRoute(project, train.id, originStationId, terminusStationId);
         });
-      } else if (field === 'serviceCount' || field === 'intervalMinutes') {
+      } else if (
+        field === 'serviceCount'
+        || field === 'intervalMinutes'
+        || field === 'acceleration'
+        || field === 'deceleration'
+      ) {
         updateProject((project) => updateTrainGroup(
           project,
           state.selectedTrainGroupId,
@@ -349,7 +400,9 @@ const createApp = (root) => {
     if (timetableInput) {
       const rowIndex = Number(timetableInput.closest('[data-row-index]').dataset.rowIndex);
       const field = timetableInput.dataset.timetableField;
-      const patch = { [field]: Number(timetableInput.value) };
+      const patch = field === 'stops'
+        ? { stops: timetableInput.value === 'true' }
+        : { [field]: Number(timetableInput.value) };
       updateProject((project) => updateTimetableRow(project, state.selectedTrainGroupId, rowIndex, patch));
     }
   };

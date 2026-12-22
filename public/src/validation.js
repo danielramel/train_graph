@@ -2,6 +2,8 @@ import {
   MAX_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_SERVICES,
   MAX_TRACKS,
+  MIN_ACCELERATION,
+  MIN_DECELERATION,
   MIN_TRACKS,
 } from './constants.js';
 
@@ -19,3 +21,5 @@ export const isValidSectionTracks = (value) => typeof value === 'undefined' || i
 export const isValidGroupName = (value) => isNonEmptyString(value);
 export const isValidServiceCount = (value) => isIntegerInRange(value, 1, MAX_GROUP_SERVICES);
 export const isValidIntervalMinutes = (value) => isIntegerInRange(value, 1, MAX_GROUP_INTERVAL_MINUTES);
+export const isValidAcceleration = (value) => isFiniteNumber(value) && value >= MIN_ACCELERATION;
+export const isValidDeceleration = (value) => isFiniteNumber(value) && value >= MIN_DECELERATION;

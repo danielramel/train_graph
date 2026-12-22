@@ -1,14 +1,23 @@
 import { parseTime } from './utils.js';
 import {
+  DEFAULT_ACCELERATION,
+  DEFAULT_DECELERATION,
   DEFAULT_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_SERVICES,
 } from './constants.js';
 import {
+  estimateRunningTime,
+  getCalculationStations,
+  recalculateTimetable,
+} from './domain.js';
+import {
   assert,
   isFiniteNumber,
   isNonEmptyString,
   isPlainObject,
+  isValidAcceleration,
+  isValidDeceleration,
   isValidIntervalMinutes,
   isValidSectionTracks,
   isValidServiceCount,
@@ -51,19 +60,36 @@ const validateStation = (station, index, totalCount) => {
 const validateTimetableRow = (row, index, stationCount, groupId) => {
   assert(isPlainObject(row), `Timetable row ${index} on train group "${groupId}" must be an object`);
   parseTime(row.arrival);
-  assert(Number.isInteger(row.run), `Timetable row ${index} on train group "${groupId}" run must be an integer`);
+  assert('reserveTime' in row || 'extraRun' in row || 'run' in row,
+    `Timetable row ${index} on train group "${groupId}" requires reserve time`);
+  const reserveTime = 'reserveTime' in row
+    ? row.reserveTime
+    : 'extraRun' in row
+      ? row.extraRun
+      : 0;
+  assert(Number.isInteger(reserveTime),
+    `Timetable row ${index} on train group "${groupId}" reserve time must be an integer`);
   assert(Number.isInteger(row.dwell), `Timetable row ${index} on train group "${groupId}" dwell must be an integer`);
+  assert(typeof row.stops === 'undefined' || typeof row.stops === 'boolean',
+    `Timetable row ${index} on train group "${groupId}" stops must be a boolean`);
+  assert(typeof row.sectionStops === 'undefined'
+    || (Number.isInteger(row.sectionStops) && row.sectionStops >= 0),
+  `Timetable row ${index} on train group "${groupId}" section stops must be a non-negative integer`);
   const isFirst = index === 0;
   const isLast = index === stationCount - 1;
-  assert(isFirst ? row.run === 0 : row.run >= 1,
-    `Timetable row ${index} on train group "${groupId}" has invalid running time`);
+  assert(isFirst ? reserveTime === 0 : reserveTime >= 0,
+    `Timetable row ${index} on train group "${groupId}" has invalid reserve time`);
   assert(isFirst || isLast ? row.dwell === 0 : row.dwell >= 0,
     `Timetable row ${index} on train group "${groupId}" has invalid dwell time`);
+  const stops = row.dwell > 0 ? true : (typeof row.stops === 'boolean' ? row.stops : true);
+  const sectionStops = isFirst ? 0 : (row.sectionStops ?? 0);
 
   return {
     arrival: row.arrival,
-    run: row.run,
-    dwell: row.dwell,
+    reserveTime,
+    dwell: stops ? row.dwell : 0,
+    stops,
+    sectionStops,
   };
 };
 
@@ -77,6 +103,12 @@ const validateTrainGroup = (group, index, stations) => {
     `Train group "${group.id}" service count must be between 1 and ${MAX_GROUP_SERVICES}`);
   assert(isValidIntervalMinutes(group.intervalMinutes),
     `Train group "${group.id}" interval must be between 1 and ${MAX_GROUP_INTERVAL_MINUTES} minutes`);
+  const acceleration = group.acceleration ?? DEFAULT_ACCELERATION;
+  const deceleration = group.deceleration ?? DEFAULT_DECELERATION;
+  assert(isValidAcceleration(acceleration),
+    `Train group "${group.id}" acceleration must be at least 0.1 m/s²`);
+  assert(isValidDeceleration(deceleration),
+    `Train group "${group.id}" deceleration must be at least 0.1 m/s²`);
 
   const routeStations = group.direction === 1 ? stations : [...stations].reverse();
   const hasOrigin = typeof group.originStationId === 'string';
@@ -98,6 +130,20 @@ const validateTrainGroup = (group, index, stations) => {
   assert(Array.isArray(group.timetable) && group.timetable.length === routeLength,
     `Train group "${group.id}" timetable length must match its route (${routeLength})`);
 
+  const validatedRows = group.timetable.map((row, rowIndex) => (
+    validateTimetableRow(row, rowIndex, routeLength, group.id)
+  ));
+  const calcStations = getCalculationStations(stations, group.direction);
+  const baseRuns = validatedRows.map((_, rowIndex) => (
+    rowIndex === 0
+      ? 0
+      : estimateRunningTime(calcStations, originIndex + rowIndex, acceleration, deceleration, {
+        movingStart: validatedRows[rowIndex - 1].stops === false,
+        movingEnd: validatedRows[rowIndex].stops === false,
+        stops: validatedRows[rowIndex].sectionStops,
+      })
+  ));
+
   return {
     id: group.id.trim(),
     name: group.name.trim(),
@@ -106,9 +152,9 @@ const validateTrainGroup = (group, index, stations) => {
     terminusStationId,
     serviceCount: group.serviceCount,
     intervalMinutes: group.intervalMinutes,
-    timetable: group.timetable.map((row, rowIndex) => (
-      validateTimetableRow(row, rowIndex, routeLength, group.id)
-    )),
+    acceleration,
+    deceleration,
+    timetable: recalculateTimetable(validatedRows, 0, baseRuns),
   };
 };
 
@@ -124,6 +170,8 @@ export const validateProject = (value) => {
         ...train,
         serviceCount: 1,
         intervalMinutes: DEFAULT_GROUP_INTERVAL_MINUTES,
+        acceleration: DEFAULT_ACCELERATION,
+        deceleration: DEFAULT_DECELERATION,
       }))
       : null;
   assert(rawTrainGroups, 'Project trainGroups must be an array');
