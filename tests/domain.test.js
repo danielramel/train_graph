@@ -10,6 +10,7 @@ import {
   deleteTrainGroup,
   expandTrainGroups,
   getPathGeometry,
+  getRouteNextChoices,
   recalculateTrainTimetable,
   reverseTrain,
   setTrainRoute,
@@ -96,18 +97,58 @@ test('updateSection only recalculates timetables when distance or speed changes'
   assert.notEqual(after, before);
 });
 
-test('deleteSection removes dependent train groups; deleteStation cascades', () => {
+test('deleteSection shortens train routes and deleteStation cascades', () => {
   const network = buildFixtureNetwork();
   const withoutBc = deleteSection(network, 'bc');
   assert.deepEqual(withoutBc.sections.map((item) => item.id), ['ab']);
-  assert.equal(withoutBc.trainGroups.length, 0);
+  assert.equal(withoutBc.trainGroups.length, 1);
+  assert.deepEqual(withoutBc.trainGroups[0].route.map((leg) => leg.sectionId), ['ab']);
+  assert.equal(withoutBc.trainGroups[0].timetable.length, 2);
+  assert.equal(withoutBc.trainGroups[0].timetable[0].arrival, '08:00');
+  assert.equal(withoutBc.trainGroups[0].timetable[0].dwell, 0);
+  assert.equal(withoutBc.trainGroups[0].timetable[1].dwell, 0);
+  assert.equal(withoutBc.trainGroups[0].timetable[1].stops, true);
+  assert.equal(withoutBc.trainGroups[0].serviceCount, 3);
   assert.equal(deleteSection(network, 'missing'), network);
 
   const withoutC = deleteStation(network, 'c');
   assert.deepEqual(withoutC.stations.map((item) => item.id), ['a', 'b']);
   assert.deepEqual(withoutC.sections.map((item) => item.id), ['ab']);
-  assert.equal(withoutC.trainGroups.length, 0);
+  assert.equal(withoutC.trainGroups.length, 1);
+  assert.deepEqual(withoutC.trainGroups[0].route.map((leg) => leg.sectionId), ['ab']);
+
+  const withoutB = deleteStation(network, 'b');
+  assert.deepEqual(withoutB.stations.map((item) => item.id), ['a', 'c']);
+  assert.deepEqual(withoutB.sections, []);
+  assert.equal(withoutB.trainGroups.length, 0);
   assert.equal(deleteStation(network, 'missing'), network);
+});
+
+test('deleteSection keeps the longest remaining contiguous route run', () => {
+  let network = buildFixtureNetwork();
+  network = addStation(network, { id: 'd', name: 'Delta', tracks: 2, lines: ['1'] });
+  network = addSection(network, {
+    id: 'cd',
+    fromStationId: 'c',
+    toStationId: 'd',
+    distanceKm: 15,
+    speedKmh: 100,
+    tracks: 2,
+  });
+  network = setTrainRoute(network, 't1', [
+    { sectionId: 'ab', fromStationId: 'a', toStationId: 'b' },
+    { sectionId: 'bc', fromStationId: 'b', toStationId: 'c' },
+    { sectionId: 'cd', fromStationId: 'c', toStationId: 'd' },
+  ]);
+
+  const withoutCd = deleteSection(network, 'cd');
+  assert.deepEqual(withoutCd.trainGroups[0].route.map((leg) => leg.sectionId), ['ab', 'bc']);
+  assert.equal(withoutCd.trainGroups[0].timetable.length, 3);
+
+  const withoutBc = deleteSection(network, 'bc');
+  assert.deepEqual(withoutBc.trainGroups[0].route.map((leg) => leg.sectionId), ['ab']);
+  assert.equal(withoutBc.trainGroups[0].timetable.length, 2);
+  assert.equal(withoutBc.trainGroups[0].timetable[1].dwell, 0);
 });
 
 test('timetable rows follow the route and recalculate departure changes', () => {
@@ -221,6 +262,67 @@ test('setTrainRoute rejects invalid routes and trims route geometry as expected'
   ]);
   assert.equal(trimmed.trainGroups[0].route.length, 1);
   assert.equal(trimmed.trainGroups[0].timetable.length, 2);
+});
+
+test('getRouteNextChoices advances a partial simple route toward the terminus', () => {
+  const network = buildFixtureNetwork();
+  assert.deepEqual(getRouteNextChoices(network, [], 'a', 'c'), [
+    { sectionId: 'ab', fromStationId: 'a', toStationId: 'b' },
+  ]);
+  assert.deepEqual(getRouteNextChoices(network, fixtureRoute().slice(0, 1), 'a', 'c'), [
+    { sectionId: 'bc', fromStationId: 'b', toStationId: 'c' },
+  ]);
+  assert.deepEqual(getRouteNextChoices(network, fixtureRoute(), 'a', 'c'), []);
+  assert.deepEqual(getRouteNextChoices(network, [], 'c', 'a'), [
+    { sectionId: 'bc', fromStationId: 'c', toStationId: 'b' },
+  ]);
+  assert.deepEqual(getRouteNextChoices(network, [], 'a', 'a'), []);
+  assert.deepEqual(getRouteNextChoices(network, [], 'a', 'missing'), []);
+  assert.deepEqual(getRouteNextChoices(network, [], 'missing', 'c'), []);
+});
+
+test('getRouteNextChoices offers every branch that can reach the terminus and filters dead ends', () => {
+  let network = buildFixtureNetwork();
+  network = addStation(network, { id: 'd', name: 'Delta', tracks: 2, lines: ['1'] });
+  network = addStation(network, { id: 'e', name: 'Echo', tracks: 2, lines: ['1'] });
+  network = addSection(network, {
+    id: 'ad',
+    fromStationId: 'a',
+    toStationId: 'd',
+    distanceKm: 5,
+    speedKmh: 100,
+    tracks: 2,
+  });
+  network = addSection(network, {
+    id: 'dc',
+    fromStationId: 'd',
+    toStationId: 'c',
+    distanceKm: 5,
+    speedKmh: 100,
+    tracks: 2,
+  });
+  network = addSection(network, {
+    id: 'be',
+    fromStationId: 'b',
+    toStationId: 'e',
+    distanceKm: 5,
+    speedKmh: 100,
+    tracks: 2,
+  });
+
+  assert.deepEqual(
+    getRouteNextChoices(network, [], 'a', 'c').map((leg) => leg.toStationId),
+    ['b', 'd'],
+  );
+  assert.deepEqual(
+    getRouteNextChoices(network, fixtureRoute().slice(0, 1), 'a', 'c').map((leg) => leg.toStationId),
+    ['c'],
+  );
+  assert.deepEqual(
+    getRouteNextChoices(network, [{ sectionId: 'ad', fromStationId: 'a', toStationId: 'd' }], 'a', 'c')
+      .map((leg) => leg.toStationId),
+    ['c'],
+  );
 });
 
 test('deleteTrainGroup removes the group; missing group returns a copy', () => {

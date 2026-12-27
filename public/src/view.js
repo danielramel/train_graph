@@ -10,7 +10,8 @@ import {
   calculateInfrastructureStats,
   calculateTimetableSummary,
   getPathGeometry,
-  getRouteContinuations,
+  getRouteGeometry,
+  getRouteNextChoices,
   getTrainRouteStations,
   projectTimetableRows,
 } from './domain.js';
@@ -29,7 +30,7 @@ import {
 
 /** @typedef {import('./types.js').AppState} AppState */
 /** @typedef {import('./types.js').Network} Network */
-/** @typedef {import('./types.js').RouteContinuation} RouteContinuation */
+/** @typedef {import('./types.js').PathLeg} PathLeg */
 /** @typedef {import('./types.js').Station} Station */
 /** @typedef {import('./types.js').WorkspaceState} WorkspaceState */
 /** @typedef {import('./types.js').WorkspaceViewState} WorkspaceViewState */
@@ -591,47 +592,169 @@ const renderSectionDialog = (network, error) => {
 };
 
 /**
- * @param {RouteContinuation[]} items
- * @param {'before' | 'after'} end
- * @param {(stationId: string) => string} stationName
- * @param {string} action
+ * @param {object} options
+ * @param {Network} options.network
+ * @param {PathLeg[]} options.route
+ * @param {string} options.originStationId
+ * @param {string} options.terminusStationId
+ * @param {{ append: string, rebuild: string, undo: string, clear: string, suggest: string }} options.actions
+ * @param {string} [options.extraActionsMarkup]
+ * @param {string} [options.help]
  * @returns {string}
  */
-const renderContinuationButtons = (items, end, stationName, action) => (items.length === 0
-  ? '<span class="continuation-empty">No connected section</span>'
-  : items.map((continuation, index) => {
-    const addedStationId = end === 'before'
-      ? continuation.startStationId
-      : continuation.endStationId;
-    const anchorStationId = end === 'before'
-      ? continuation.endStationId
-      : continuation.startStationId;
-    const addedName = stationName(addedStationId);
-    const anchorName = stationName(anchorStationId);
-    const title = end === 'before'
-      ? `Add ${addedName} before ${anchorName}`
-      : `Add ${addedName} after ${anchorName}`;
-    return `
-      <button
-        class="continuation-chip"
-        type="button"
-        data-action="${action}"
-        data-end="${end}"
-        data-continuation-index="${index}"
-        title="${escapeHtml(title)}"
-      >
-        <span class="continuation-add">＋</span>
-        <span>${escapeHtml(addedName)}</span>
-      </button>
-    `;
-  }).join(''));
+const renderRouteBuilder = ({
+  network,
+  route,
+  originStationId,
+  terminusStationId,
+  actions,
+  extraActionsMarkup = '',
+  help = 'Choose each connected station in order. Click any station in the path to rebuild from there.',
+}) => {
+  const draftStations = route.length > 0
+    ? getPathGeometry(network, route)?.stations ?? []
+    : [];
+  const routeMetrics = route.length > 0 ? getRouteGeometry(network, route) : null;
+  const currentStationId = draftStations.length > 0
+    ? draftStations[draftStations.length - 1].id
+    : originStationId;
+  const stationById = new Map(network.stations.map((station) => [station.id, station]));
+  /** @param {string} stationId @returns {string} */
+  const stationName = (stationId) => stationById.get(stationId)?.name ?? stationId;
+  const sortedStations = [...network.stations].sort((left, right) => (
+    left.name.localeCompare(right.name)
+  ));
+  /** @param {string} selectedId @returns {string} */
+  const stationOptions = (selectedId) => `
+    <option value="">Select station</option>
+    ${sortedStations.map((station) => `
+      <option value="${escapeHtml(station.id)}" ${station.id === selectedId ? 'selected' : ''}>
+        ${escapeHtml(station.name)}
+      </option>
+    `).join('')}
+  `;
+
+  const endpointsReady = originStationId !== '' && terminusStationId !== ''
+    && originStationId !== terminusStationId;
+  const nextChoices = getRouteNextChoices(
+    network,
+    route,
+    originStationId,
+    terminusStationId,
+  );
+  const routeComplete = draftStations.length >= 2 && currentStationId === terminusStationId;
+  let routeStatus = '';
+  let routeStatusTone = '';
+  if (!originStationId || !terminusStationId) {
+    routeStatus = 'Choose an origin and terminus, then pick each next station along the path.';
+  } else if (originStationId === terminusStationId) {
+    routeStatus = 'Origin and terminus must be different.';
+    routeStatusTone = 'error';
+  } else if (routeComplete) {
+    routeStatus = `Route reaches ${stationName(terminusStationId)}.`;
+    routeStatusTone = 'complete';
+  } else if (nextChoices.length === 0) {
+    routeStatus = `No unused connection from ${stationName(currentStationId)} can still reach ${stationName(terminusStationId)}. Undo or rebuild from an earlier station.`;
+    routeStatusTone = 'error';
+  }
+
+  const stationChainMarkup = draftStations.length >= 2
+    ? `
+      <div class="route-stop-list" aria-label="Route stations">
+        ${draftStations.map((station, index) => {
+          if (index === 0) {
+            return `<span class="route-stop route-stop-origin">${escapeHtml(station.name)}</span>`;
+          }
+          const isCurrent = index === draftStations.length - 1;
+          const className = [
+            'route-stop',
+            'route-stop-editable',
+            isCurrent && routeComplete ? 'route-stop-terminus' : '',
+            isCurrent && !routeComplete ? 'route-stop-current' : '',
+          ].filter(Boolean).join(' ');
+          return `${index > 0 ? '<span class="route-stop-arrow">→</span>' : ''}<button type="button" class="${className}" data-action="${actions.rebuild}" data-stop-index="${index}" title="Rebuild route from ${escapeHtml(station.name)}" aria-label="Rebuild route from ${escapeHtml(station.name)}">${escapeHtml(station.name)}</button>`;
+        }).join('')}
+      </div>
+    `
+    : '';
+
+  const nextChoicesMarkup = endpointsReady && !routeComplete
+    ? `
+      <div class="route-next">
+        <span class="continuation-label">NEXT FROM ${escapeHtml(stationName(currentStationId))}</span>
+        <div class="continuation-list">
+          ${nextChoices.map((choice) => {
+            const name = stationName(choice.toStationId);
+            return `
+              <button
+                class="continuation-chip"
+                type="button"
+                data-action="${actions.append}"
+                data-station-id="${escapeHtml(choice.toStationId)}"
+                title="Add ${escapeHtml(name)}"
+              >
+                <span class="continuation-add">＋</span>
+                <span>${escapeHtml(name)}</span>
+                ${choice.toStationId === terminusStationId ? '<span class="continuation-finish">TERMINUS</span>' : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `
+    : '';
+
+  return `
+    <div class="route-draft">
+      <div class="route-draft-head">
+        <span class="group-settings-heading">ROUTE</span>
+        <span class="route-composer-route">${routeMetrics
+          ? `${draftStations.length} STATIONS · ${formatNumber(routeMetrics.totalDistance)} KM`
+          : 'NO ROUTE'}</span>
+      </div>
+      <div class="route-draft-selects">
+        <label class="group-dialog-field">
+          <span>ORIGIN</span>
+          <select data-route-draft-field="originStationId" aria-label="Train origin">
+            ${stationOptions(originStationId)}
+          </select>
+        </label>
+        <label class="group-dialog-field">
+          <span>TERMINUS</span>
+          <select data-route-draft-field="terminusStationId" aria-label="Train terminus">
+            ${stationOptions(terminusStationId)}
+          </select>
+        </label>
+      </div>
+      ${stationChainMarkup}
+      ${nextChoicesMarkup}
+      ${routeStatus ? `<p class="route-status${routeStatusTone ? ` route-status-${routeStatusTone}` : ''}" role="${routeStatusTone === 'error' ? 'alert' : 'status'}">${escapeHtml(routeStatus)}</p>` : ''}
+      <div class="route-draft-actions">
+        <div class="route-draft-tools">
+          <button
+            class="route-tool-button"
+            type="button"
+            data-action="${actions.suggest}"
+            ${endpointsReady ? '' : 'disabled'}
+            title="Replace the path with the shortest connection between origin and terminus"
+          >Suggest shortest</button>
+          <button class="route-tool-button" type="button" data-action="${actions.undo}" ${route.length > 0 ? '' : 'disabled'}>Undo</button>
+          <button class="route-tool-button" type="button" data-action="${actions.clear}" ${route.length > 0 ? '' : 'disabled'}>Clear</button>
+        </div>
+        ${extraActionsMarkup}
+      </div>
+      <p class="group-dialog-help">${escapeHtml(help)}</p>
+    </div>
+  `;
+};
 
 /**
  * @param {Network} network
  * @param {string | null} selectedTrainGroupId
+ * @param {WorkspaceViewState} state
  * @returns {string}
  */
-const renderTimetablePanel = (network, selectedTrainGroupId) => {
+const renderTimetablePanel = (network, selectedTrainGroupId, state) => {
   const trainGroups = [...network.trainGroups].sort((left, right) => (
     left.id.localeCompare(right.id, undefined, { numeric: true })
   ));
@@ -665,22 +788,53 @@ const renderTimetablePanel = (network, selectedTrainGroupId) => {
     : (() => {
       const rows = projectTimetableRows(network, activeTrain);
       const summary = calculateTimetableSummary(rows);
-      const originStationId = activeTrain.route[0]?.fromStationId;
-      const terminusStationId = activeTrain.route[activeTrain.route.length - 1]?.toStationId;
-      const stationOptions = [...network.stations]
-        .sort((left, right) => left.name.localeCompare(right.name))
-        .map((station) => `
-          <option value="${escapeHtml(station.id)}" ${station.id === originStationId ? 'selected' : ''}>
-            ${escapeHtml(station.name)}
-          </option>
-        `).join('');
-      const terminusOptions = [...network.stations]
-        .sort((left, right) => left.name.localeCompare(right.name))
-        .map((station) => `
-          <option value="${escapeHtml(station.id)}" ${station.id === terminusStationId ? 'selected' : ''}>
-            ${escapeHtml(station.name)}
-          </option>
-        `).join('');
+      const actualOriginStationId = activeTrain.route[0]?.fromStationId ?? '';
+      const actualTerminusStationId = activeTrain.route[activeTrain.route.length - 1]?.toStationId ?? '';
+      const hasDraft = state.trainRouteDraftGroupId === activeTrain.id;
+      const draftRoute = hasDraft ? state.trainRouteDraftRoute : activeTrain.route;
+      const draftOriginStationId = hasDraft
+        ? state.trainRouteDraftOriginStationId
+        : actualOriginStationId;
+      const draftTerminusStationId = hasDraft
+        ? state.trainRouteDraftTerminusStationId
+        : actualTerminusStationId;
+      const routeIsDirty = draftRoute.length !== activeTrain.route.length
+        || draftRoute.some((leg, index) => {
+          const actual = activeTrain.route[index];
+          return !actual
+            || actual.sectionId !== leg.sectionId
+            || actual.fromStationId !== leg.fromStationId
+            || actual.toStationId !== leg.toStationId;
+        });
+      const draftGeometry = draftRoute.length > 0 ? getPathGeometry(network, draftRoute) : null;
+      const draftStations = draftGeometry?.stations ?? [];
+      const draftComplete = draftStations.length >= 2
+        && draftStations[0].id === draftOriginStationId
+        && draftStations[draftStations.length - 1].id === draftTerminusStationId
+        && new Set(draftStations.map((station) => station.id)).size === draftStations.length;
+      const canApplyRoute = routeIsDirty && draftComplete;
+      const routeBuilderMarkup = renderRouteBuilder({
+        network,
+        route: draftRoute,
+        originStationId: draftOriginStationId,
+        terminusStationId: draftTerminusStationId,
+        actions: {
+          append: 'append-train-route',
+          rebuild: 'rebuild-train-route',
+          undo: 'undo-train-route',
+          clear: 'clear-train-route',
+          suggest: 'suggest-train-route',
+        },
+        extraActionsMarkup: `
+          <div class="route-draft-tools">
+            <button class="route-tool-button" type="button" data-action="reset-train-route" ${routeIsDirty ? '' : 'disabled'}>Reset</button>
+            <button class="route-tool-button route-tool-primary" type="button" data-action="apply-train-route" ${canApplyRoute ? '' : 'disabled'}>Apply route</button>
+          </div>
+        `,
+        help: routeIsDirty
+          ? 'Draft only — click Apply route to update the timetable. Timings are kept for stations that remain.'
+          : 'Choose each connected station in order. Click any station in the path to rebuild from there.',
+      });
       const timetableRowsMarkup = rows.map(({
         station,
         row,
@@ -772,21 +926,10 @@ const renderTimetablePanel = (network, selectedTrainGroupId) => {
               <span>GROUP</span>
               <input id="train-name" data-train-field="name" value="${escapeHtml(activeTrain.name)}" aria-label="Train group name" />
             </label>
-            <label class="train-route-field">
-              <span>ORIGIN</span>
-              <select data-train-field="originStationId" aria-label="Train origin">
-                ${stationOptions}
-              </select>
-            </label>
-            <label class="train-route-field">
-              <span>TERMINUS</span>
-              <select data-train-field="terminusStationId" aria-label="Train terminus">
-                ${terminusOptions}
-              </select>
-            </label>
             <button class="button button-secondary" data-action="reverse-train">⇄ Reverse direction</button>
           </div>
         </div>
+        ${routeBuilderMarkup}
         <div class="group-settings">
           <div class="group-settings-section">
             <span class="group-settings-heading">SCHEDULE</span>
@@ -896,69 +1039,19 @@ const renderTimetablePanel = (network, selectedTrainGroupId) => {
 const renderTrainGroupDialog = (state) => {
   const { network } = state;
   const draftRoute = state.groupDialogRoute ?? [];
-  const geometry = draftRoute.length > 0 ? getPathGeometry(network, draftRoute) : null;
-  const draftStations = geometry?.stations ?? [];
-  const continuations = draftRoute.length > 0
-    ? getRouteContinuations(network, draftRoute)
-    : { before: [], after: [] };
-  const stationById = new Map(network.stations.map((station) => [station.id, station]));
-  /** @param {string} stationId @returns {string} */
-  const stationName = (stationId) => stationById.get(stationId)?.name ?? stationId;
-  const sortedStations = [...network.stations].sort((left, right) => (
-    left.name.localeCompare(right.name)
-  ));
-  const originStationId = draftStations[0]?.id ?? '';
-  const terminusStationId = draftStations[draftStations.length - 1]?.id ?? '';
-  /** @param {string} selectedId @returns {string} */
-  const stationOptions = (selectedId) => `
-    <option value="">Select station</option>
-    ${sortedStations.map((station) => `
-      <option value="${escapeHtml(station.id)}" ${station.id === selectedId ? 'selected' : ''}>
-        ${escapeHtml(station.name)}
-      </option>
-    `).join('')}
-  `;
-
-  const routeMarkup = `
-    <div class="route-draft">
-      <div class="route-draft-head">
-        <span class="group-settings-heading">ROUTE</span>
-        <span class="route-composer-route">${draftStations.length >= 2 ? `${draftStations.length} STATIONS` : 'NO ROUTE'}</span>
-      </div>
-      <div class="route-draft-selects">
-        <label class="group-dialog-field">
-          <span>ORIGIN</span>
-          <select data-route-draft-field="originStationId" aria-label="Train origin">
-            ${stationOptions(originStationId)}
-          </select>
-        </label>
-        <label class="group-dialog-field">
-          <span>TERMINUS</span>
-          <select data-route-draft-field="terminusStationId" aria-label="Train terminus">
-            ${stationOptions(terminusStationId)}
-          </select>
-        </label>
-      </div>
-      ${draftStations.length >= 2
-        ? `
-          <div class="route-stop-list">
-            ${draftStations.map((station, index) => `${index > 0 ? '<span class="route-stop-arrow">→</span>' : ''}<span class="route-stop">${escapeHtml(station.name)}</span>`).join('')}
-          </div>
-          <div class="route-continuations">
-            <div class="route-continuation-group">
-              <span class="continuation-label">BEFORE ${escapeHtml(draftStations[0].name)}</span>
-              <div class="continuation-list">${renderContinuationButtons(continuations.before, 'before', stationName, 'extend-group-route')}</div>
-            </div>
-            <div class="route-continuation-group">
-              <span class="continuation-label">AFTER ${escapeHtml(draftStations[draftStations.length - 1].name)}</span>
-              <div class="continuation-list">${renderContinuationButtons(continuations.after, 'after', stationName, 'extend-group-route')}</div>
-            </div>
-          </div>
-        `
-        : '<p class="group-dialog-error" role="alert">Choose two connected stations.</p>'}
-      <p class="group-dialog-help">Choose an origin and terminus to trace a path through the network, then extend the route along connected sections.</p>
-    </div>
-  `;
+  const routeMarkup = renderRouteBuilder({
+    network,
+    route: draftRoute,
+    originStationId: state.groupDialogOriginStationId,
+    terminusStationId: state.groupDialogTerminusStationId,
+    actions: {
+      append: 'append-group-route',
+      rebuild: 'rebuild-group-route',
+      undo: 'undo-group-route',
+      clear: 'clear-group-route',
+      suggest: 'suggest-group-route',
+    },
+  });
 
   return `
     <div class="group-dialog-backdrop">
@@ -1143,7 +1236,7 @@ const renderWorkspace = (state) => {
   const panelMarkup = view === 'infrastructure'
     ? renderInfrastructurePanel(network)
     : view === 'timetable'
-      ? renderTimetablePanel(network, selectedTrainGroupId)
+      ? renderTimetablePanel(network, selectedTrainGroupId, state)
       : view === 'graph'
         ? renderGraphPanel(network, selectedTrainGroupId)
         : renderMapPanel(network);

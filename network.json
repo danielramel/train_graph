@@ -127,8 +127,8 @@
       "name": "Nyugati",
       "tracks": 4,
       "lines": [
-        "2",
-        "100"
+        "100",
+        "70"
       ]
     },
     {
@@ -670,6 +670,71 @@
       "lines": [
         "1"
       ]
+    },
+    {
+      "id": "rakosrendezo",
+      "name": "Rákosrendező",
+      "tracks": 4,
+      "lines": [
+        "70",
+        "2"
+      ]
+    },
+    {
+      "id": "rakospalota-ujpest",
+      "name": "Rákospalota-Újpest",
+      "tracks": 4,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "dunakeszi",
+      "name": "Dunakeszi",
+      "tracks": 4,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "god",
+      "name": "Göd",
+      "tracks": 4,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "vac",
+      "name": "Vác",
+      "tracks": 4,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "veroce",
+      "name": "Verőce",
+      "tracks": 4,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "nagymaros",
+      "name": "Nagymaros",
+      "tracks": 4,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "szob",
+      "name": "Szob",
+      "tracks": 4,
+      "lines": [
+        "70"
+      ]
     }
   ],
   "sections": [
@@ -825,17 +890,6 @@
       "tracks": 2,
       "lines": [
         "140"
-      ]
-    },
-    {
-      "id": "2-section-1",
-      "fromStationId": "budapest-nyugati",
-      "toStationId": "angyalfold",
-      "distanceKm": 6.4,
-      "speedKmh": 80,
-      "tracks": 2,
-      "lines": [
-        "2"
       ]
     },
     {
@@ -1592,6 +1646,114 @@
       "lines": [
         "1"
       ]
+    },
+    {
+      "id": "section-1798389090499-i0viq",
+      "fromStationId": "kobanya-kispest",
+      "toStationId": "station-1798336095755-c6atw",
+      "distanceKm": 5.3,
+      "speedKmh": 80,
+      "tracks": 2,
+      "lines": []
+    },
+    {
+      "id": "70-section-1",
+      "fromStationId": "budapest-nyugati",
+      "toStationId": "rakosrendezo",
+      "distanceKm": 3,
+      "speedKmh": 120,
+      "tracks": 2,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "70-section-2",
+      "fromStationId": "rakosrendezo",
+      "toStationId": "rakospalota-ujpest",
+      "distanceKm": 4.8,
+      "speedKmh": 120,
+      "tracks": 2,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "70-section-3",
+      "fromStationId": "rakospalota-ujpest",
+      "toStationId": "dunakeszi",
+      "distanceKm": 7,
+      "speedKmh": 120,
+      "tracks": 2,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "70-section-4",
+      "fromStationId": "dunakeszi",
+      "toStationId": "god",
+      "distanceKm": 7,
+      "speedKmh": 120,
+      "tracks": 2,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "70-section-5",
+      "fromStationId": "god",
+      "toStationId": "vac",
+      "distanceKm": 11.6,
+      "speedKmh": 120,
+      "tracks": 2,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "70-section-6",
+      "fromStationId": "vac",
+      "toStationId": "veroce",
+      "distanceKm": 9.4,
+      "speedKmh": 120,
+      "tracks": 2,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "70-section-7",
+      "fromStationId": "veroce",
+      "toStationId": "nagymaros",
+      "distanceKm": 9,
+      "speedKmh": 120,
+      "tracks": 2,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "70-section-8",
+      "fromStationId": "nagymaros",
+      "toStationId": "szob",
+      "distanceKm": 11.2,
+      "speedKmh": 120,
+      "tracks": 2,
+      "lines": [
+        "70"
+      ]
+    },
+    {
+      "id": "section-1798389774065-oalf8",
+      "fromStationId": "rakosrendezo",
+      "toStationId": "angyalfold",
+      "distanceKm": 3.4,
+      "speedKmh": 80,
+      "tracks": 2,
+      "lines": [
+        "2"
+      ]
     }
   ],
   "trainGroups": [
@@ -1600,74 +1762,129 @@
       "name": "ICS",
       "route": [
         {
-          "sectionId": "140-section-1",
-          "fromStationId": "cegled",
-          "toStationId": "nyarsapat"
+          "sectionId": "30-section-11",
+          "fromStationId": "balatonlelle_felso",
+          "toStationId": "balatonszemes"
         },
         {
-          "sectionId": "140-section-2",
-          "fromStationId": "nyarsapat",
-          "toStationId": "nagykoros"
+          "sectionId": "30-section-10",
+          "fromStationId": "balatonszemes",
+          "toStationId": "balatonszarszo"
         },
         {
-          "sectionId": "140-section-3",
-          "fromStationId": "nagykoros",
-          "toStationId": "katonatelep"
+          "sectionId": "30-section-9",
+          "fromStationId": "balatonszarszo",
+          "toStationId": "szantod"
         },
         {
-          "sectionId": "140-section-4",
-          "fromStationId": "katonatelep",
-          "toStationId": "kecskemet"
+          "sectionId": "30-section-8",
+          "fromStationId": "szantod",
+          "toStationId": "zamardi_felso"
         },
         {
-          "sectionId": "140-section-5",
-          "fromStationId": "kecskemet",
-          "toStationId": "varosfold"
+          "sectionId": "30-section-7",
+          "fromStationId": "zamardi_felso",
+          "toStationId": "siofok"
         },
         {
-          "sectionId": "140-section-6",
-          "fromStationId": "varosfold",
-          "toStationId": "kunszallas"
+          "sectionId": "30-section-6",
+          "fromStationId": "siofok",
+          "toStationId": "szabadifurdo"
         },
         {
-          "sectionId": "140-section-7",
-          "fromStationId": "kunszallas",
-          "toStationId": "kiskunfelegyhaza"
+          "sectionId": "30-section-5",
+          "fromStationId": "szabadifurdo",
+          "toStationId": "szabadisosto"
         },
         {
-          "sectionId": "140-section-8",
-          "fromStationId": "kiskunfelegyhaza",
-          "toStationId": "station-1797947981014-pommb"
+          "sectionId": "30-section-4",
+          "fromStationId": "szabadisosto",
+          "toStationId": "balatonaliga"
         },
         {
-          "sectionId": "140-section-9",
-          "fromStationId": "station-1797947981014-pommb",
-          "toStationId": "csengele"
+          "sectionId": "30-section-3",
+          "fromStationId": "balatonaliga",
+          "toStationId": "lepseny"
         },
         {
-          "sectionId": "140-section-10",
-          "fromStationId": "csengele",
-          "toStationId": "kistelek"
+          "sectionId": "30-section-2",
+          "fromStationId": "lepseny",
+          "toStationId": "station-1796292512128-g5emw"
         },
         {
-          "sectionId": "140-section-11",
-          "fromStationId": "kistelek",
-          "toStationId": "balastya"
+          "sectionId": "30-section-1",
+          "fromStationId": "station-1796292512128-g5emw",
+          "toStationId": "szekesfehervar"
         },
         {
-          "sectionId": "140-section-12",
-          "fromStationId": "balastya",
-          "toStationId": "szatymaz"
+          "sectionId": "section-1798333257925-n5wgc",
+          "fromStationId": "szekesfehervar",
+          "toStationId": "30a-szekesfehervar"
         },
         {
-          "sectionId": "140-section-13",
-          "fromStationId": "szatymaz",
-          "toStationId": "kiskundorozsma"
+          "sectionId": "section-1798332935316-w931y",
+          "fromStationId": "30a-szekesfehervar",
+          "toStationId": "gardony"
         },
         {
-          "sectionId": "140-section-14",
-          "fromStationId": "kiskundorozsma",
-          "toStationId": "szeged"
+          "sectionId": "section-1798332980615-vywpt",
+          "fromStationId": "gardony",
+          "toStationId": "kapolnasnyek"
+        },
+        {
+          "sectionId": "section-1798333017172-vegl5",
+          "fromStationId": "kapolnasnyek",
+          "toStationId": "martonvasar"
+        },
+        {
+          "sectionId": "30a-section-7",
+          "fromStationId": "martonvasar",
+          "toStationId": "tarnok"
+        },
+        {
+          "sectionId": "30a-section-6",
+          "fromStationId": "tarnok",
+          "toStationId": "erd-also"
+        },
+        {
+          "sectionId": "section-1798333085789-6q8u4",
+          "fromStationId": "erd-also",
+          "toStationId": "kelenfold"
+        },
+        {
+          "sectionId": "section-1798336147852-ieffu",
+          "fromStationId": "kelenfold",
+          "toStationId": "station-1798336095755-c6atw"
+        },
+        {
+          "sectionId": "section-1798389090499-i0viq",
+          "fromStationId": "station-1798336095755-c6atw",
+          "toStationId": "kobanya-kispest"
+        },
+        {
+          "sectionId": "100-section-3",
+          "fromStationId": "kobanya-kispest",
+          "toStationId": "pestszentlorinc"
+        },
+        {
+          "sectionId": "100-section-4",
+          "fromStationId": "pestszentlorinc",
+          "toStationId": "vecses"
+        },
+        {
+          "sectionId": "100-section-5",
+          "fromStationId": "vecses",
+          "toStationId": "ullo"
+        },
+        {
+          "sectionId": "100-section-6",
+          "fromStationId": "ullo",
+          "toStationId": "monor"
+        },
+        {
+          "sectionId": "100-section-7",
+          "fromStationId": "monor",
+          "toStationId": "pilis"
         }
       ],
       "serviceCount": 16,
@@ -1683,101 +1900,178 @@
           "sectionStops": 0
         },
         {
-          "arrival": "06:51",
-          "reserveTime": 1,
-          "dwell": 0,
-          "stops": false,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "06:55",
+          "arrival": "06:47",
           "reserveTime": 0,
-          "dwell": 0,
-          "stops": false,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:00",
-          "reserveTime": 1,
-          "dwell": 0,
-          "stops": false,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:04",
-          "reserveTime": 0,
-          "dwell": 0,
+          "dwell": 1,
           "stops": true,
           "sectionStops": 0
         },
         {
-          "arrival": "07:12",
-          "reserveTime": 1,
-          "dwell": 0,
-          "stops": false,
+          "arrival": "06:52",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "06:59",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:05",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:11",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
           "sectionStops": 0
         },
         {
           "arrival": "07:14",
           "reserveTime": 0,
-          "dwell": 0,
-          "stops": false,
+          "dwell": 1,
+          "stops": true,
           "sectionStops": 0
         },
         {
-          "arrival": "07:20",
-          "reserveTime": 1,
-          "dwell": 0,
+          "arrival": "07:19",
+          "reserveTime": 0,
+          "dwell": 1,
           "stops": true,
           "sectionStops": 0
         },
         {
           "arrival": "07:25",
           "reserveTime": 0,
-          "dwell": 0,
-          "stops": false,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:30",
-          "reserveTime": 1,
-          "dwell": 0,
-          "stops": false,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:35",
-          "reserveTime": 1,
-          "dwell": 0,
+          "dwell": 1,
           "stops": true,
           "sectionStops": 0
         },
         {
-          "arrival": "07:39",
+          "arrival": "07:31",
           "reserveTime": 0,
-          "dwell": 0,
-          "stops": false,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:44",
-          "reserveTime": 1,
-          "dwell": 0,
+          "dwell": 1,
           "stops": true,
           "sectionStops": 0
         },
         {
-          "arrival": "07:50",
-          "reserveTime": 1,
-          "dwell": 0,
-          "stops": false,
+          "arrival": "07:40",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
           "sectionStops": 0
         },
         {
-          "arrival": "07:52",
+          "arrival": "07:46",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:54",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:03",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:10",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:17",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:24",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:29",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:40",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:47",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:53",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:57",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:04",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:10",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:17",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:25",
           "reserveTime": 0,
           "dwell": 0,
-          "stops": false,
+          "stops": true,
           "sectionStops": 0
         }
       ]
@@ -1970,181 +2264,6 @@
       ]
     },
     {
-      "id": "2-z72-1",
-      "name": "Z72E",
-      "route": [
-        {
-          "sectionId": "2-section-1",
-          "fromStationId": "budapest-nyugati",
-          "toStationId": "angyalfold"
-        },
-        {
-          "sectionId": "2-section-2",
-          "fromStationId": "angyalfold",
-          "toStationId": "ujpest"
-        },
-        {
-          "sectionId": "2-section-3",
-          "fromStationId": "ujpest",
-          "toStationId": "aquincum"
-        },
-        {
-          "sectionId": "2-section-4",
-          "fromStationId": "aquincum",
-          "toStationId": "obuda"
-        },
-        {
-          "sectionId": "2-section-5",
-          "fromStationId": "obuda",
-          "toStationId": "station-1796207133110-p0syj"
-        },
-        {
-          "sectionId": "2-section-6",
-          "fromStationId": "station-1796207133110-p0syj",
-          "toStationId": "pilisvorosvar"
-        },
-        {
-          "sectionId": "2-section-7",
-          "fromStationId": "pilisvorosvar",
-          "toStationId": "station-1795537376504-yev8h"
-        },
-        {
-          "sectionId": "2-section-8",
-          "fromStationId": "station-1795537376504-yev8h",
-          "toStationId": "station-1795537461584-ve61u"
-        },
-        {
-          "sectionId": "2-section-9",
-          "fromStationId": "station-1795537461584-ve61u",
-          "toStationId": "piliscsaba"
-        },
-        {
-          "sectionId": "2-section-10",
-          "fromStationId": "piliscsaba",
-          "toStationId": "leanyvar"
-        },
-        {
-          "sectionId": "2-section-11",
-          "fromStationId": "leanyvar",
-          "toStationId": "dorog"
-        },
-        {
-          "sectionId": "2-section-12",
-          "fromStationId": "dorog",
-          "toStationId": "esztergom-kertvaros"
-        },
-        {
-          "sectionId": "2-section-13",
-          "fromStationId": "esztergom-kertvaros",
-          "toStationId": "esztergom"
-        }
-      ],
-      "serviceCount": 20,
-      "intervalMinutes": 30,
-      "acceleration": 0.3,
-      "deceleration": 0.5,
-      "timetable": [
-        {
-          "arrival": "06:51",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "06:57",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "06:59",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:02",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:04",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:11",
-          "reserveTime": 1,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:15",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:19",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:22",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:26",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:34",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:39",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:42",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:47",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        }
-      ]
-    },
-    {
       "id": "2-group-1796215117768-0e26u",
       "name": "S76E",
       "route": [
@@ -2216,548 +2335,6 @@
         },
         {
           "arrival": "07:11",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        }
-      ]
-    },
-    {
-      "id": "2-group-1796215288880-ymw66",
-      "name": "Z72P",
-      "route": [
-        {
-          "sectionId": "2-section-13",
-          "fromStationId": "esztergom",
-          "toStationId": "esztergom-kertvaros"
-        },
-        {
-          "sectionId": "2-section-12",
-          "fromStationId": "esztergom-kertvaros",
-          "toStationId": "dorog"
-        },
-        {
-          "sectionId": "2-section-11",
-          "fromStationId": "dorog",
-          "toStationId": "leanyvar"
-        },
-        {
-          "sectionId": "2-section-10",
-          "fromStationId": "leanyvar",
-          "toStationId": "piliscsaba"
-        },
-        {
-          "sectionId": "2-section-9",
-          "fromStationId": "piliscsaba",
-          "toStationId": "station-1795537461584-ve61u"
-        },
-        {
-          "sectionId": "2-section-8",
-          "fromStationId": "station-1795537461584-ve61u",
-          "toStationId": "station-1795537376504-yev8h"
-        },
-        {
-          "sectionId": "2-section-7",
-          "fromStationId": "station-1795537376504-yev8h",
-          "toStationId": "pilisvorosvar"
-        },
-        {
-          "sectionId": "2-section-6",
-          "fromStationId": "pilisvorosvar",
-          "toStationId": "station-1796207133110-p0syj"
-        },
-        {
-          "sectionId": "2-section-5",
-          "fromStationId": "station-1796207133110-p0syj",
-          "toStationId": "obuda"
-        },
-        {
-          "sectionId": "2-section-4",
-          "fromStationId": "obuda",
-          "toStationId": "aquincum"
-        },
-        {
-          "sectionId": "2-section-3",
-          "fromStationId": "aquincum",
-          "toStationId": "ujpest"
-        },
-        {
-          "sectionId": "2-section-2",
-          "fromStationId": "ujpest",
-          "toStationId": "angyalfold"
-        },
-        {
-          "sectionId": "2-section-1",
-          "fromStationId": "angyalfold",
-          "toStationId": "budapest-nyugati"
-        }
-      ],
-      "serviceCount": 20,
-      "intervalMinutes": 30,
-      "acceleration": 0.3,
-      "deceleration": 0.5,
-      "timetable": [
-        {
-          "arrival": "06:35",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "06:39",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "06:43",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "06:48",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "06:55",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:00",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:03",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:06",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:11",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:17",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:19",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:22",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:24",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:30",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        }
-      ]
-    },
-    {
-      "id": "2-group-1796216377961-b6zxr",
-      "name": "S76P",
-      "route": [
-        {
-          "sectionId": "2-section-6",
-          "fromStationId": "pilisvorosvar",
-          "toStationId": "station-1796207133110-p0syj"
-        },
-        {
-          "sectionId": "2-section-5",
-          "fromStationId": "station-1796207133110-p0syj",
-          "toStationId": "obuda"
-        },
-        {
-          "sectionId": "2-section-4",
-          "fromStationId": "obuda",
-          "toStationId": "aquincum"
-        },
-        {
-          "sectionId": "2-section-3",
-          "fromStationId": "aquincum",
-          "toStationId": "ujpest"
-        },
-        {
-          "sectionId": "2-section-2",
-          "fromStationId": "ujpest",
-          "toStationId": "angyalfold"
-        },
-        {
-          "sectionId": "2-section-1",
-          "fromStationId": "angyalfold",
-          "toStationId": "budapest-nyugati"
-        },
-        {
-          "sectionId": "100-section-1",
-          "fromStationId": "budapest-nyugati",
-          "toStationId": "varosliget-elagazas"
-        },
-        {
-          "sectionId": "100-section-2",
-          "fromStationId": "varosliget-elagazas",
-          "toStationId": "kobanya-kispest"
-        },
-        {
-          "sectionId": "100-section-3",
-          "fromStationId": "kobanya-kispest",
-          "toStationId": "pestszentlorinc"
-        },
-        {
-          "sectionId": "100-section-4",
-          "fromStationId": "pestszentlorinc",
-          "toStationId": "vecses"
-        },
-        {
-          "sectionId": "100-section-5",
-          "fromStationId": "vecses",
-          "toStationId": "ullo"
-        },
-        {
-          "sectionId": "100-section-6",
-          "fromStationId": "ullo",
-          "toStationId": "monor"
-        },
-        {
-          "sectionId": "100-section-7",
-          "fromStationId": "monor",
-          "toStationId": "pilis"
-        },
-        {
-          "sectionId": "100-section-8",
-          "fromStationId": "pilis",
-          "toStationId": "albertirsa"
-        },
-        {
-          "sectionId": "100-section-9",
-          "fromStationId": "albertirsa",
-          "toStationId": "cegled"
-        },
-        {
-          "sectionId": "140-section-1",
-          "fromStationId": "cegled",
-          "toStationId": "nyarsapat"
-        },
-        {
-          "sectionId": "140-section-2",
-          "fromStationId": "nyarsapat",
-          "toStationId": "nagykoros"
-        },
-        {
-          "sectionId": "140-section-3",
-          "fromStationId": "nagykoros",
-          "toStationId": "katonatelep"
-        },
-        {
-          "sectionId": "140-section-4",
-          "fromStationId": "katonatelep",
-          "toStationId": "kecskemet"
-        },
-        {
-          "sectionId": "140-section-5",
-          "fromStationId": "kecskemet",
-          "toStationId": "varosfold"
-        },
-        {
-          "sectionId": "140-section-6",
-          "fromStationId": "varosfold",
-          "toStationId": "kunszallas"
-        },
-        {
-          "sectionId": "140-section-7",
-          "fromStationId": "kunszallas",
-          "toStationId": "kiskunfelegyhaza"
-        },
-        {
-          "sectionId": "140-section-8",
-          "fromStationId": "kiskunfelegyhaza",
-          "toStationId": "station-1797947981014-pommb"
-        },
-        {
-          "sectionId": "140-section-9",
-          "fromStationId": "station-1797947981014-pommb",
-          "toStationId": "csengele"
-        },
-        {
-          "sectionId": "140-section-10",
-          "fromStationId": "csengele",
-          "toStationId": "kistelek"
-        },
-        {
-          "sectionId": "140-section-11",
-          "fromStationId": "kistelek",
-          "toStationId": "balastya"
-        },
-        {
-          "sectionId": "140-section-12",
-          "fromStationId": "balastya",
-          "toStationId": "szatymaz"
-        },
-        {
-          "sectionId": "140-section-13",
-          "fromStationId": "szatymaz",
-          "toStationId": "kiskundorozsma"
-        },
-        {
-          "sectionId": "140-section-14",
-          "fromStationId": "kiskundorozsma",
-          "toStationId": "szeged"
-        }
-      ],
-      "serviceCount": 20,
-      "intervalMinutes": 30,
-      "acceleration": 0.3,
-      "deceleration": 0.5,
-      "timetable": [
-        {
-          "arrival": "06:52",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "06:56",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:02",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:04",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:07",
-          "reserveTime": 0,
-          "dwell": 0,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:09",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:16",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:21",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:28",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:32",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:39",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:46",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "07:53",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:01",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:08",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:20",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:28",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:35",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:42",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:48",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:57",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:02",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:10",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:17",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:24",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:31",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:37",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:44",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:51",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:56",
           "reserveTime": 0,
           "dwell": 0,
           "stops": true,

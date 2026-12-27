@@ -183,6 +183,12 @@
  * @property {boolean} groupDialogOpen
  * @property {string} groupDialogError
  * @property {PathLeg[] | null} groupDialogRoute
+ * @property {string} groupDialogOriginStationId
+ * @property {string} groupDialogTerminusStationId
+ * @property {string | null} trainRouteDraftGroupId
+ * @property {PathLeg[]} trainRouteDraftRoute
+ * @property {string} trainRouteDraftOriginStationId
+ * @property {string} trainRouteDraftTerminusStationId
  * @property {boolean} stationDialogOpen
  * @property {'station' | 'connect'} stationDialogStep
  * @property {string} stationDialogError

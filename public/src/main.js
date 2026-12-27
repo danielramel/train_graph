@@ -10,13 +10,12 @@ import {
   expandTrainGroups,
   findRouteBetweenStations,
   getPathGeometry,
-  getRouteContinuations,
+  getRouteNextChoices,
   reverseTrain,
-  trimRoute,
+  setTrainRoute,
   updateSection,
   updateStation,
   updateTrainGroup,
-  updateTrainRoute,
   updateTimetableRow,
   updateTrainDeparture,
 } from './domain.js';
@@ -43,6 +42,7 @@ import {
 /** @typedef {import('./types.js').StationDialogDraft} StationDialogDraft */
 /** @typedef {import('./types.js').StationPatch} StationPatch */
 /** @typedef {import('./types.js').TimetableRowPatch} TimetableRowPatch */
+/** @typedef {import('./types.js').TrainGroup} TrainGroup */
 /** @typedef {import('./types.js').TrainGroupPatch} TrainGroupPatch */
 /** @typedef {import('./types.js').WorkspaceState} WorkspaceState */
 /** @typedef {'infrastructure' | 'timetable' | 'graph' | 'map'} WorkspaceView */
@@ -104,6 +104,12 @@ const createEmptyWorkspaceState = (view) => ({
   groupDialogOpen: false,
   groupDialogError: '',
   groupDialogRoute: null,
+  groupDialogOriginStationId: '',
+  groupDialogTerminusStationId: '',
+  trainRouteDraftGroupId: null,
+  trainRouteDraftRoute: [],
+  trainRouteDraftOriginStationId: '',
+  trainRouteDraftTerminusStationId: '',
   stationDialogOpen: false,
   stationDialogStep: 'station',
   stationDialogError: '',
@@ -118,6 +124,12 @@ const closeGroupDialogState = (state) => ({
   groupDialogOpen: false,
   groupDialogError: '',
   groupDialogRoute: null,
+  groupDialogOriginStationId: '',
+  groupDialogTerminusStationId: '',
+  trainRouteDraftGroupId: null,
+  trainRouteDraftRoute: [],
+  trainRouteDraftOriginStationId: '',
+  trainRouteDraftTerminusStationId: '',
 });
 
 /** @param {WorkspaceState} state @returns {WorkspaceState} */
@@ -178,6 +190,80 @@ const downloadBlob = (blob, filename) => {
  * @returns {Element | null}
  */
 const asElement = (target) => (target instanceof Element ? target : null);
+
+/**
+ * Update a route draft's endpoints without guessing a new path. Keeping a
+ * station that lies on the current path trims to it; otherwise the draft is
+ * cleared so the user can build the new path explicitly.
+ * @param {Network} network
+ * @param {PathLeg[]} route
+ * @param {string} originStationId
+ * @param {string} terminusStationId
+ * @param {'originStationId' | 'terminusStationId'} field
+ * @param {string} value
+ * @returns {{ originStationId: string, terminusStationId: string, route: PathLeg[] }}
+ */
+const changeRouteDraftEndpoint = (
+  network,
+  route,
+  originStationId,
+  terminusStationId,
+  field,
+  value,
+) => {
+  const geometry = route.length > 0 ? getPathGeometry(network, route) : null;
+  if (field === 'originStationId') {
+    const originIndex = geometry
+      ? geometry.stations.findIndex((station) => station.id === value)
+      : -1;
+    return {
+      originStationId: value,
+      terminusStationId,
+      route: value && originIndex >= 0 ? route.slice(originIndex) : [],
+    };
+  }
+  let nextRoute = route;
+  if (geometry && value) {
+    const terminusIndex = geometry.stations.findIndex((station) => station.id === value);
+    if (terminusIndex >= 0) nextRoute = route.slice(0, terminusIndex);
+  }
+  return {
+    originStationId,
+    terminusStationId: value,
+    route: nextRoute,
+  };
+};
+
+/**
+ * @param {Network} network
+ * @param {PathLeg[]} route
+ * @param {string} originStationId
+ * @param {string} terminusStationId
+ * @param {string} stationId
+ * @returns {PathLeg[] | null}
+ */
+const appendRouteChoice = (network, route, originStationId, terminusStationId, stationId) => {
+  const choice = getRouteNextChoices(
+    network,
+    route,
+    originStationId,
+    terminusStationId,
+  ).find((leg) => leg.toStationId === stationId);
+  return choice ? [...route, choice] : null;
+};
+
+/**
+ * @param {Network} network
+ * @param {PathLeg[]} route
+ * @param {number} stopIndex
+ * @returns {PathLeg[] | null}
+ */
+const rebuildRouteAt = (network, route, stopIndex) => {
+  if (!Number.isInteger(stopIndex) || stopIndex < 1) return null;
+  const geometry = route.length > 0 ? getPathGeometry(network, route) : null;
+  if (!geometry || stopIndex >= geometry.stations.length) return null;
+  return route.slice(0, stopIndex);
+};
 
 /** @param {HTMLElement} root */
 const createApp = (root) => {
@@ -347,7 +433,15 @@ const createApp = (root) => {
         )
           ? latest.selectedTrainGroupId
           : network.trainGroups[0]?.id ?? null;
-        return { ...latest, network, selectedTrainGroupId };
+        return {
+          ...latest,
+          network,
+          selectedTrainGroupId,
+          trainRouteDraftGroupId: null,
+          trainRouteDraftRoute: [],
+          trainRouteDraftOriginStationId: '',
+          trainRouteDraftTerminusStationId: '',
+        };
       });
     },
   });
@@ -384,6 +478,26 @@ const createApp = (root) => {
     persistence.scheduleSave();
     return true;
   };
+
+  /**
+   * Return the editable route draft for a train group, falling back to its
+   * committed route when no draft has been started for that group.
+   * @param {WorkspaceState} current
+   * @param {TrainGroup} train
+   */
+  const getTrainRouteDraft = (current, train) => (
+    current.trainRouteDraftGroupId === train.id
+      ? {
+        route: current.trainRouteDraftRoute,
+        originStationId: current.trainRouteDraftOriginStationId,
+        terminusStationId: current.trainRouteDraftTerminusStationId,
+      }
+      : {
+        route: train.route,
+        originStationId: train.route[0]?.fromStationId ?? '',
+        terminusStationId: train.route[train.route.length - 1]?.toStationId ?? '',
+      }
+  );
 
   /** @param {string} search */
   const loadRoute = async (search) => {
@@ -530,8 +644,10 @@ const createApp = (root) => {
         group.route.some((leg) => attachedSectionIds.has(leg.sectionId))
       )).length;
       const detail = affectedGroups > 0
-        ? ` It also removes ${attachedSectionIds.size} connected section(s) and ${affectedGroups} train group(s).`
-        : '';
+        ? ` It also removes ${attachedSectionIds.size} connected section(s). ${affectedGroups} train group(s) using them will have their routes shortened, or be removed if no route remains.`
+        : (attachedSectionIds.size > 0
+          ? ` It also removes ${attachedSectionIds.size} connected section(s).`
+          : '');
       if (!window.confirm(`Delete station "${station.name}"?${detail}`)) return;
       updateNetwork((latestNetwork) => deleteStation(latestNetwork, stationId));
       return;
@@ -549,7 +665,7 @@ const createApp = (root) => {
       )).length;
       if (affectedGroups > 0) {
         const confirmed = window.confirm(
-          `Delete this section? It is used by ${affectedGroups} train group(s), which will also be removed.`,
+          `Delete this section? ${affectedGroups} train group(s) use it; their routes will be shortened to the remaining connected section(s), and any with no route left will be removed.`,
         );
         if (!confirmed) return;
       }
@@ -562,11 +678,15 @@ const createApp = (root) => {
         ?? network.trainGroups[0];
       const initialRoute = activeGroup
         ? activeGroup.route.map((leg) => ({ ...leg }))
-        : null;
+        : [];
+      const initialGeometry = initialRoute.length > 0 ? getPathGeometry(network, initialRoute) : null;
+      const initialStations = initialGeometry?.stations ?? [];
       patchWorkspaceState({
         groupDialogOpen: true,
         groupDialogError: '',
-        groupDialogRoute: initialRoute,
+        groupDialogRoute: initialGeometry ? initialRoute : [],
+        groupDialogOriginStationId: initialStations[0]?.id ?? '',
+        groupDialogTerminusStationId: initialStations[initialStations.length - 1]?.id ?? '',
       });
       requestAnimationFrame(() => {
         const input = root.querySelector('#group-name');
@@ -578,21 +698,173 @@ const createApp = (root) => {
       return;
     }
 
-    if (action === 'extend-group-route') {
-      const currentRoute = current.groupDialogRoute;
-      if (!currentRoute) return;
-      const end = actionEl.dataset.end === 'before' ? 'before' : 'after';
-      const index = Number(actionEl.dataset.continuationIndex);
-      if (!Number.isInteger(index)) return;
-      const continuations = getRouteContinuations(network, currentRoute);
-      const continuation = continuations[end][index];
-      if (!continuation) return;
-      /** @type {PathLeg[]} */
-      const nextRoute = end === 'before'
-        ? [...continuation.legs, ...currentRoute]
-        : [...currentRoute, ...continuation.legs];
-      patchWorkspaceState({ groupDialogRoute: nextRoute, groupDialogError: '' });
+    if (action === 'append-group-route') {
+      const originStationId = current.groupDialogOriginStationId;
+      const terminusStationId = current.groupDialogTerminusStationId;
+      const currentRoute = current.groupDialogRoute ?? [];
+      const stationId = actionEl.dataset.stationId;
+      if (!stationId) return;
+      const nextRoute = appendRouteChoice(
+        network,
+        currentRoute,
+        originStationId,
+        terminusStationId,
+        stationId,
+      );
+      if (!nextRoute) return;
+      patchWorkspaceState({
+        groupDialogRoute: nextRoute,
+        groupDialogError: '',
+      });
       return;
+    }
+
+    if (action === 'rebuild-group-route') {
+      const currentRoute = current.groupDialogRoute ?? [];
+      const nextRoute = rebuildRouteAt(network, currentRoute, Number(actionEl.dataset.stopIndex));
+      if (!nextRoute) return;
+      patchWorkspaceState({
+        groupDialogRoute: nextRoute,
+        groupDialogError: '',
+      });
+      return;
+    }
+
+    if (action === 'undo-group-route' || action === 'clear-group-route') {
+      const currentRoute = current.groupDialogRoute ?? [];
+      if (currentRoute.length === 0) return;
+      patchWorkspaceState({
+        groupDialogRoute: action === 'undo-group-route' ? currentRoute.slice(0, -1) : [],
+        groupDialogError: '',
+      });
+      return;
+    }
+
+    if (action === 'suggest-group-route') {
+      const originStationId = current.groupDialogOriginStationId;
+      const terminusStationId = current.groupDialogTerminusStationId;
+      if (!originStationId || !terminusStationId || originStationId === terminusStationId) return;
+      const suggestion = findRouteBetweenStations(network, originStationId, terminusStationId);
+      if (!suggestion) {
+        patchWorkspaceState({
+          groupDialogRoute: [],
+          groupDialogError: 'No connected route exists between those stations.',
+        });
+        return;
+      }
+      patchWorkspaceState({ groupDialogRoute: suggestion, groupDialogError: '' });
+      return;
+    }
+
+    const trainRouteActions = new Set([
+      'append-train-route',
+      'rebuild-train-route',
+      'undo-train-route',
+      'clear-train-route',
+      'suggest-train-route',
+      'reset-train-route',
+      'apply-train-route',
+    ]);
+    if (action && trainRouteActions.has(action)) {
+      const selectedId = current.selectedTrainGroupId;
+      const train = network.trainGroups.find((group) => group.id === selectedId);
+      if (!train) return;
+      const draft = getTrainRouteDraft(current, train);
+      /** @param {PathLeg[]} nextRoute */
+      const patchTrainRouteDraft = (nextRoute) => {
+        patchWorkspaceState({
+          trainRouteDraftGroupId: train.id,
+          trainRouteDraftRoute: nextRoute,
+          trainRouteDraftOriginStationId: draft.originStationId,
+          trainRouteDraftTerminusStationId: draft.terminusStationId,
+        });
+      };
+
+      if (action === 'reset-train-route') {
+        patchWorkspaceState({
+          trainRouteDraftGroupId: null,
+          trainRouteDraftRoute: [],
+          trainRouteDraftOriginStationId: '',
+          trainRouteDraftTerminusStationId: '',
+        });
+        return;
+      }
+
+      if (action === 'append-train-route') {
+        const stationId = actionEl.dataset.stationId;
+        if (!stationId) return;
+        const nextRoute = appendRouteChoice(
+          network,
+          draft.route,
+          draft.originStationId,
+          draft.terminusStationId,
+          stationId,
+        );
+        if (nextRoute) patchTrainRouteDraft(nextRoute);
+        return;
+      }
+
+      if (action === 'rebuild-train-route') {
+        const nextRoute = rebuildRouteAt(
+          network,
+          draft.route,
+          Number(actionEl.dataset.stopIndex),
+        );
+        if (nextRoute) patchTrainRouteDraft(nextRoute);
+        return;
+      }
+
+      if (action === 'undo-train-route' || action === 'clear-train-route') {
+        if (draft.route.length === 0) return;
+        patchTrainRouteDraft(
+          action === 'undo-train-route' ? draft.route.slice(0, -1) : [],
+        );
+        return;
+      }
+
+      if (action === 'suggest-train-route') {
+        if (
+          !draft.originStationId
+          || !draft.terminusStationId
+          || draft.originStationId === draft.terminusStationId
+        ) return;
+        const suggestion = findRouteBetweenStations(
+          network,
+          draft.originStationId,
+          draft.terminusStationId,
+        );
+        if (suggestion) patchTrainRouteDraft(suggestion);
+        return;
+      }
+
+      if (action === 'apply-train-route') {
+        const geometry = draft.route.length > 0 ? getPathGeometry(network, draft.route) : null;
+        const stations = geometry?.stations ?? [];
+        const complete = stations.length >= 2
+          && stations[0].id === draft.originStationId
+          && stations[stations.length - 1].id === draft.terminusStationId
+          && new Set(stations.map((station) => station.id)).size === stations.length;
+        const unchanged = draft.route.length === train.route.length
+          && draft.route.every((leg, index) => {
+            const actual = train.route[index];
+            return actual
+              && actual.sectionId === leg.sectionId
+              && actual.fromStationId === leg.fromStationId
+              && actual.toStationId === leg.toStationId;
+          });
+        if (!complete || unchanged) return;
+        updateNetwork(
+          (latestNetwork) => setTrainRoute(latestNetwork, train.id, draft.route),
+          () => setWorkspaceState((latest) => ({
+            ...latest,
+            trainRouteDraftGroupId: null,
+            trainRouteDraftRoute: [],
+            trainRouteDraftOriginStationId: '',
+            trainRouteDraftTerminusStationId: '',
+          })),
+        );
+        return;
+      }
     }
 
     if (action === 'select-train') {
@@ -621,7 +893,16 @@ const createApp = (root) => {
 
     if (action === 'reverse-train') {
       if (!selectedTrainGroupId) return;
-      updateNetwork((latestNetwork) => reverseTrain(latestNetwork, selectedTrainGroupId));
+      updateNetwork(
+        (latestNetwork) => reverseTrain(latestNetwork, selectedTrainGroupId),
+        () => setWorkspaceState((latest) => ({
+          ...latest,
+          trainRouteDraftGroupId: null,
+          trainRouteDraftRoute: [],
+          trainRouteDraftOriginStationId: '',
+          trainRouteDraftTerminusStationId: '',
+        })),
+      );
       return;
     }
 
@@ -654,30 +935,43 @@ const createApp = (root) => {
 
     const draftSelect = target.closest('[data-route-draft-field]');
     if (draftSelect instanceof HTMLSelectElement) {
-      const draftContainer = draftSelect.closest('.route-draft');
-      const originSelect = draftContainer?.querySelector('[data-route-draft-field="originStationId"]');
-      const terminusSelect = draftContainer?.querySelector('[data-route-draft-field="terminusStationId"]');
-      const originStationId = originSelect instanceof HTMLSelectElement ? originSelect.value : '';
-      const terminusStationId = terminusSelect instanceof HTMLSelectElement ? terminusSelect.value : '';
-      if (!originStationId || !terminusStationId) return;
-      const draftRoute = current.groupDialogRoute;
-      const geometry = draftRoute ? getPathGeometry(network, draftRoute) : null;
-      const trimmed = geometry && draftRoute
-        ? trimRoute(network, draftRoute, originStationId, terminusStationId)
-        : null;
-      const nextRoute = trimmed ?? findRouteBetweenStations(
-        network,
-        originStationId,
-        terminusStationId,
-      );
-      if (!nextRoute) {
+      const field = draftSelect.dataset.routeDraftField;
+      if (field !== 'originStationId' && field !== 'terminusStationId') return;
+      if (draftSelect.closest('.group-dialog')) {
+        const next = changeRouteDraftEndpoint(
+          network,
+          current.groupDialogRoute ?? [],
+          current.groupDialogOriginStationId,
+          current.groupDialogTerminusStationId,
+          field,
+          draftSelect.value,
+        );
         patchWorkspaceState({
-          groupDialogRoute: null,
-          groupDialogError: 'No connected route exists between those stations.',
+          groupDialogOriginStationId: next.originStationId,
+          groupDialogTerminusStationId: next.terminusStationId,
+          groupDialogRoute: next.route,
+          groupDialogError: '',
         });
         return;
       }
-      patchWorkspaceState({ groupDialogRoute: nextRoute, groupDialogError: '' });
+      const selectedId = current.selectedTrainGroupId;
+      const train = network.trainGroups.find((group) => group.id === selectedId);
+      if (!train) return;
+      const draft = getTrainRouteDraft(current, train);
+      const next = changeRouteDraftEndpoint(
+        network,
+        draft.route,
+        draft.originStationId,
+        draft.terminusStationId,
+        field,
+        draftSelect.value,
+      );
+      patchWorkspaceState({
+        trainRouteDraftGroupId: train.id,
+        trainRouteDraftRoute: next.route,
+        trainRouteDraftOriginStationId: next.originStationId,
+        trainRouteDraftTerminusStationId: next.terminusStationId,
+      });
       return;
     }
 
@@ -799,23 +1093,6 @@ const createApp = (root) => {
           { name: trainInput.value },
         ));
         if (!changed) trainInput.value = activeTrain.name;
-      } else if (field === 'originStationId' || field === 'terminusStationId') {
-        const changed = updateNetwork((latestNetwork) => {
-          const train = latestNetwork.trainGroups.find((item) => item.id === selectedId);
-          if (!train) return latestNetwork;
-          const originStationId = field === 'originStationId'
-            ? trainInput.value
-            : train.route[0].fromStationId;
-          const terminusStationId = field === 'terminusStationId'
-            ? trainInput.value
-            : train.route[train.route.length - 1].toStationId;
-          return updateTrainRoute(latestNetwork, train.id, originStationId, terminusStationId);
-        });
-        if (!changed) {
-          trainInput.value = field === 'originStationId'
-            ? activeTrain.route[0].fromStationId
-            : activeTrain.route[activeTrain.route.length - 1].toStationId;
-        }
       } else if (
         field === 'serviceCount'
         || field === 'intervalMinutes'
@@ -985,9 +1262,18 @@ const createApp = (root) => {
     if (formName !== 'train-group') return;
     event.preventDefault();
     const route = current.groupDialogRoute;
-    if (!route || !getPathGeometry(network, route)) {
+    const routeGeometry = route ? getPathGeometry(network, route) : null;
+    const originStationId = current.groupDialogOriginStationId;
+    const terminusStationId = current.groupDialogTerminusStationId;
+    const routeStations = routeGeometry?.stations ?? [];
+    if (
+      !route
+      || !routeGeometry
+      || routeStations[0]?.id !== originStationId
+      || routeStations[routeStations.length - 1]?.id !== terminusStationId
+    ) {
       patchWorkspaceState({
-        groupDialogError: 'Choose a valid route before creating the group.',
+        groupDialogError: 'Build a complete route from origin to terminus before creating the group.',
       });
       return;
     }

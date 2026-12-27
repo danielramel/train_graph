@@ -1545,7 +1545,37 @@ button {
   border-radius: 999px;
   color: #3f4d61;
   font-size: 11px;
+  line-height: 1.5;
   white-space: nowrap;
+}
+
+.route-stop-editable {
+  background: transparent;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+
+.route-stop-editable:hover {
+  border-color: var(--teal);
+  background: var(--teal-light);
+  color: var(--teal-dark);
+}
+
+.route-stop-origin {
+  background: #f1f4f8;
+  font-weight: 700;
+}
+
+.route-stop-current {
+  border-color: #b7dcd8;
+  background: #f2fbfa;
+}
+
+.route-stop-terminus {
+  border-color: var(--teal);
+  background: var(--teal-light);
+  color: var(--teal-dark);
+  font-weight: 700;
 }
 
 .route-stop-arrow {
@@ -1553,24 +1583,81 @@ button {
   font-size: 11px;
 }
 
-.route-continuations {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 10px;
-}
-
-.route-draft .route-continuations {
-  grid-template-columns: 1fr;
-  gap: 10px;
-  margin-top: 12px;
-}
-
-.route-continuation-group {
+.route-next {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  margin-top: 11px;
+}
+
+.route-status {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.route-status-error {
+  color: #b44541;
+}
+
+.route-status-complete {
+  color: var(--teal-dark);
+  font-weight: 600;
+}
+
+.route-draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 11px;
+}
+
+.route-draft-tools {
+  display: flex;
+  gap: 6px;
+}
+
+.route-tool-button {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: #4a586d;
+  font-size: 10px;
+  font-weight: 600;
+  transition: 0.15s ease;
+}
+
+.route-tool-button:hover:not(:disabled) {
+  border-color: var(--teal);
+  color: var(--teal-dark);
+}
+
+.route-tool-primary {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+}
+
+.route-tool-primary:hover:not(:disabled) {
+  border-color: var(--teal-dark);
+  background: var(--teal-dark);
+  color: #fff;
+}
+
+.route-tool-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.continuation-finish {
+  color: #6a7d92;
+  font: 8px 'DM Mono', monospace;
+  letter-spacing: 0.4px;
 }
 
 .continuation-label {
@@ -1608,14 +1695,7 @@ button {
   transform: translateY(-1px);
 }
 
-.continuation-empty {
-  color: #748195;
-  font-size: 11px;
-  font-style: italic;
-}
-
 @media (max-width: 700px) {
-  .route-continuations,
   .route-draft-selects {
     grid-template-columns: 1fr;
   }

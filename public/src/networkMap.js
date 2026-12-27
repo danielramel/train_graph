@@ -16,6 +16,7 @@ const MAP_WIDTH = 920;
 const MAP_MIN_WIDTH = 620;
 const NODE_RADIUS = 5.5;
 const ROW_GAP = 58;
+const MAX_EXACT_LINE_ROWS = 14;
 
 /** @param {Station | Section} item @returns {string[]} */
 const itemLines = (item) => (
@@ -140,6 +141,177 @@ const orderLineStations = (stations, sections) => {
 };
 
 /**
+ * Count how many stations each pair of line rows shares.
+ * @param {string[]} keys
+ * @param {Map<string, Set<string>>} stationMembership
+ * @returns {number[][]}
+ */
+const buildSharedStationWeights = (keys, stationMembership) => {
+  const keyIndex = new Map(keys.map((key, index) => [key, index]));
+  const weights = keys.map(() => keys.map(() => 0));
+  for (const memberships of stationMembership.values()) {
+    const indexes = [...memberships]
+      .map((key) => keyIndex.get(key))
+      .filter((index) => index !== undefined)
+      .sort((left, right) => left - right);
+    for (let leftIndex = 0; leftIndex < indexes.length; leftIndex += 1) {
+      const left = indexes[leftIndex];
+      if (left === undefined) continue;
+      for (let rightIndex = leftIndex + 1; rightIndex < indexes.length; rightIndex += 1) {
+        const right = indexes[rightIndex];
+        if (right === undefined) continue;
+        weights[left][right] += 1;
+        weights[right][left] += 1;
+      }
+    }
+  }
+  return weights;
+};
+
+/**
+ * Find the exact ordering maximizing the weight of consecutive rows.
+ * @param {number[][]} weights
+ * @returns {number[] | null}
+ */
+const solveExactLineOrder = (weights) => {
+  const count = weights.length;
+  const stateCount = 1 << count;
+  const scores = new Int32Array(stateCount * count).fill(-1);
+  const parents = new Int16Array(stateCount * count).fill(-1);
+  for (let index = 0; index < count; index += 1) {
+    scores[((1 << index) * count) + index] = 0;
+  }
+  for (let mask = 1; mask < stateCount; mask += 1) {
+    for (let last = 0; last < count; last += 1) {
+      if ((mask & (1 << last)) === 0) continue;
+      const score = scores[(mask * count) + last];
+      if (score < 0) continue;
+      for (let next = 0; next < count; next += 1) {
+        if ((mask & (1 << next)) !== 0) continue;
+        const nextMask = mask | (1 << next);
+        const candidate = score + weights[last][next];
+        const position = (nextMask * count) + next;
+        if (candidate > scores[position]) {
+          scores[position] = candidate;
+          parents[position] = last;
+        }
+      }
+    }
+  }
+
+  const fullMask = stateCount - 1;
+  let bestLast = 0;
+  let bestScore = -1;
+  for (let last = 0; last < count; last += 1) {
+    const score = scores[(fullMask * count) + last];
+    if (score > bestScore) {
+      bestScore = score;
+      bestLast = last;
+    }
+  }
+  if (bestScore <= 0) return null;
+
+  /** @type {number[]} */
+  const order = [];
+  let mask = fullMask;
+  let last = bestLast;
+  while (last !== -1 && order.length < count) {
+    order.push(last);
+    const parent = parents[(mask * count) + last];
+    mask &= ~(1 << last);
+    last = parent;
+  }
+  return order.reverse();
+};
+
+/**
+ * Heuristic ordering for large line counts: multi-start greedy plus 2-opt.
+ * @param {number[][]} weights
+ * @returns {number[] | null}
+ */
+const solveHeuristicLineOrder = (weights) => {
+  const count = weights.length;
+  /** @param {number[]} order */
+  const scoreOrder = (order) => {
+    let score = 0;
+    for (let index = 0; index < order.length - 1; index += 1) {
+      score += weights[order[index]][order[index + 1]];
+    }
+    return score;
+  };
+
+  /** @type {number[] | null} */
+  let bestOrder = null;
+  let bestScore = 0;
+  for (let start = 0; start < count; start += 1) {
+    const visited = new Set([start]);
+    const order = [start];
+    let current = start;
+    while (order.length < count) {
+      let next = -1;
+      let nextWeight = -1;
+      for (let candidate = 0; candidate < count; candidate += 1) {
+        if (visited.has(candidate)) continue;
+        const weight = weights[current][candidate];
+        if (weight > nextWeight) {
+          nextWeight = weight;
+          next = candidate;
+        }
+      }
+      if (next === -1) break;
+      visited.add(next);
+      order.push(next);
+      current = next;
+    }
+    const score = scoreOrder(order);
+    if (score > bestScore) {
+      bestScore = score;
+      bestOrder = order;
+    }
+  }
+  if (!bestOrder) return null;
+
+  /** @type {number[]} */
+  const order = bestOrder;
+  let improved = true;
+  while (improved) {
+    improved = false;
+    for (let from = 0; from < count - 1 && !improved; from += 1) {
+      for (let to = from + 1; to < count; to += 1) {
+        const before = (from > 0 ? weights[order[from - 1]][order[from]] : 0)
+          + (to < count - 1 ? weights[order[to]][order[to + 1]] : 0);
+        const after = (from > 0 ? weights[order[from - 1]][order[to]] : 0)
+          + (to < count - 1 ? weights[order[from]][order[to + 1]] : 0);
+        if (after > before) {
+          const segment = order.slice(from, to + 1).reverse();
+          order.splice(from, segment.length, ...segment);
+          improved = true;
+          break;
+        }
+      }
+    }
+  }
+  return order;
+};
+
+/**
+ * Order line rows to maximize how many shared interchange stations sit on
+ * adjacent rows. Keeps the supplied order when no rows share stations.
+ * @param {string[]} keys
+ * @param {Map<string, Set<string>>} stationMembership
+ * @returns {string[]}
+ */
+export const orderLineKeys = (keys, stationMembership) => {
+  if (keys.length <= 2) return [...keys];
+  const weights = buildSharedStationWeights(keys, stationMembership);
+  const order = keys.length <= MAX_EXACT_LINE_ROWS
+    ? solveExactLineOrder(weights)
+    : solveHeuristicLineOrder(weights);
+  if (!order) return [...keys];
+  return order.map((index) => keys[index]).filter((key) => key !== undefined);
+};
+
+/**
  * Build one ordered row per line, duplicating interchange stations between rows.
  * @param {Network} network
  * @param {Map<string, string>} lineColors
@@ -173,7 +345,7 @@ const buildLineRows = (network, lineColors) => {
     return left.localeCompare(right, undefined, { numeric: true });
   });
 
-  return keys.flatMap((key) => {
+  return orderLineKeys(keys, stationMembership).flatMap((key) => {
     const members = network.stations.filter((station) => stationMembership.get(station.id)?.has(key));
     if (members.length === 0) return [];
     const memberIds = new Set(members.map((station) => station.id));

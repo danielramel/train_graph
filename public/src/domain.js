@@ -312,6 +312,84 @@ export const getRouteContinuations = (network, route) => {
 };
 
 /**
+ * Direct section choices that can extend a partial route toward a fixed
+ * terminus without revisiting a station. Only neighbouring stations from which
+ * the terminus is still reachable are returned, so every offered choice can
+ * eventually produce a valid simple route.
+ * @param {Network} network
+ * @param {PathLeg[]} route Empty, or a simple path starting at the origin.
+ * @param {string} originStationId
+ * @param {string} terminusStationId
+ * @returns {PathLeg[]}
+ */
+export const getRouteNextChoices = (network, route, originStationId, terminusStationId) => {
+  if (!isNonEmptyString(originStationId) || !isNonEmptyString(terminusStationId)) return [];
+  if (originStationId === terminusStationId || !Array.isArray(route)) return [];
+  const stationById = new Map(network.stations.map((station) => [station.id, station]));
+  if (!stationById.has(originStationId) || !stationById.has(terminusStationId)) return [];
+
+  /** @type {Set<string>} */
+  const usedStationIds = new Set([originStationId]);
+  let currentStationId = originStationId;
+  if (route.length > 0) {
+    const geometry = getSimplePathGeometry(network, route);
+    if (!geometry || geometry.stations[0].id !== originStationId) return [];
+    for (const station of geometry.stations) usedStationIds.add(station.id);
+    currentStationId = geometry.stations[geometry.stations.length - 1].id;
+  }
+  if (currentStationId === terminusStationId || usedStationIds.has(terminusStationId)) return [];
+
+  /** @type {Map<string, string[]>} */
+  const adjacency = new Map();
+  /** @param {string} fromId @param {string} toId */
+  const addNeighbor = (fromId, toId) => {
+    const neighbors = adjacency.get(fromId) ?? [];
+    if (!neighbors.includes(toId)) neighbors.push(toId);
+    adjacency.set(fromId, neighbors);
+  };
+  for (const section of network.sections) {
+    if (!stationById.has(section.fromStationId) || !stationById.has(section.toStationId)) continue;
+    addNeighbor(section.fromStationId, section.toStationId);
+    addNeighbor(section.toStationId, section.fromStationId);
+  }
+
+  /** @param {string} startStationId @returns {boolean} */
+  const canStillReachTerminus = (startStationId) => {
+    if (startStationId === terminusStationId) return true;
+    const queue = [startStationId];
+    const seen = new Set([startStationId]);
+    while (queue.length > 0) {
+      const stationId = queue.shift();
+      if (!stationId) continue;
+      for (const neighborId of adjacency.get(stationId) ?? []) {
+        if (neighborId === terminusStationId) return true;
+        if (usedStationIds.has(neighborId) || seen.has(neighborId)) continue;
+        seen.add(neighborId);
+        queue.push(neighborId);
+      }
+    }
+    return false;
+  };
+
+  /** @type {PathLeg[]} */
+  const choices = [];
+  for (const neighborId of adjacency.get(currentStationId) ?? []) {
+    if (usedStationIds.has(neighborId) || !canStillReachTerminus(neighborId)) continue;
+    const section = network.sections.find((item) => (
+      (item.fromStationId === currentStationId && item.toStationId === neighborId)
+      || (item.toStationId === currentStationId && item.fromStationId === neighborId)
+    ));
+    if (!section) continue;
+    choices.push({
+      sectionId: section.id,
+      fromStationId: currentStationId,
+      toStationId: neighborId,
+    });
+  }
+  return choices;
+};
+
+/**
  * @param {Network} network
  * @param {TrainGroup} train
  * @returns {Station[]}
@@ -848,8 +926,72 @@ export const addStationWithSection = (network, {
 };
 
 /**
- * Remove a station and every section attached to it. Train groups that used a
- * removed section are removed with it.
+ * Keep the longest remaining contiguous run of route legs after some sections
+ * are removed, preferring the origin side on ties. Returns an empty route when
+ * no legs remain.
+ * @param {PathLeg[]} route
+ * @param {Set<string>} removedSectionIds
+ * @returns {PathLeg[]}
+ */
+const keepLongestRouteRun = (route, removedSectionIds) => {
+  /** @type {PathLeg[][]} */
+  const runs = [];
+  /** @type {PathLeg[]} */
+  let current = [];
+  for (const leg of route) {
+    if (removedSectionIds.has(leg.sectionId)) {
+      if (current.length > 0) runs.push(current);
+      current = [];
+    } else {
+      current.push(leg);
+    }
+  }
+  if (current.length > 0) runs.push(current);
+  /** @type {PathLeg[]} */
+  let best = [];
+  for (const run of runs) {
+    if (run.length > best.length) best = run;
+  }
+  return best;
+};
+
+/**
+ * Drop removed sections from train routes. Affected trains keep the longest
+ * remaining contiguous part of their route and have their timetable rebuilt;
+ * only trains with no sections left are removed.
+ * @param {Network} network
+ * @param {Set<string>} removedSectionIds
+ * @returns {TrainGroup[]}
+ */
+const retainTrainGroupsAfterSectionRemoval = (network, removedSectionIds) => {
+  /** @type {TrainGroup[]} */
+  const nextTrainGroups = [];
+  for (const train of network.trainGroups) {
+    if (!train.route.some((leg) => removedSectionIds.has(leg.sectionId))) {
+      nextTrainGroups.push(train);
+      continue;
+    }
+    const remainingRoute = normalizePath(keepLongestRouteRun(train.route, removedSectionIds));
+    if (remainingRoute.length === 0) continue;
+    nextTrainGroups.push({
+      ...train,
+      route: remainingRoute,
+      timetable: createRouteTimetable(
+        network,
+        train,
+        remainingRoute,
+        train.timetable[0]?.arrival ?? '00:00',
+        train.route,
+      ),
+    });
+  }
+  return nextTrainGroups;
+};
+
+/**
+ * Remove a station and every section attached to it. Train routes are shortened
+ * to their longest remaining connected part; trains with no route left are
+ * removed.
  * @param {Network} network
  * @param {string} stationId
  * @returns {Network}
@@ -868,26 +1010,24 @@ export const deleteStation = (network, stationId) => {
     ...network,
     stations: network.stations.filter((station) => station.id !== stationId),
     sections: network.sections.filter((section) => !removedSectionIds.has(section.id)),
-    trainGroups: network.trainGroups.filter((group) => (
-      !group.route.some((leg) => removedSectionIds.has(leg.sectionId))
-    )),
+    trainGroups: retainTrainGroupsAfterSectionRemoval(network, removedSectionIds),
   };
 };
 
 /**
- * Remove a section. Train groups whose route used it are removed with it.
+ * Remove a section. Train routes are shortened to their longest remaining
+ * connected part; trains with no route left are removed.
  * @param {Network} network
  * @param {string} sectionId
  * @returns {Network}
  */
 export const deleteSection = (network, sectionId) => {
   if (!network.sections.some((section) => section.id === sectionId)) return network;
+  const removedSectionIds = new Set([sectionId]);
   return {
     ...network,
     sections: network.sections.filter((section) => section.id !== sectionId),
-    trainGroups: network.trainGroups.filter((group) => (
-      !group.route.some((leg) => leg.sectionId === sectionId)
-    )),
+    trainGroups: retainTrainGroupsAfterSectionRemoval(network, removedSectionIds),
   };
 };
 
