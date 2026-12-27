@@ -35,10 +35,22 @@ import {
 /** @typedef {import('./types.js').WorkspaceViewState} WorkspaceViewState */
 
 const WORKSPACE_VIEWS = Object.freeze([
-  { id: 'infrastructure', icon: '▥', label: 'Infrastructure' },
+  {
+    id: 'infrastructure',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M19 3v18M5 7h14M5 12h14M5 17h14"/><path d="m8 3-2 18M16 3l2 18"/></svg>',
+    label: 'Infrastructure',
+  },
   { id: 'timetable', icon: '◷', label: 'Timetable' },
-  { id: 'graph', icon: '⌁', label: 'Train graph' },
-  { id: 'map', icon: '◉', label: 'Network map' },
+  {
+    id: 'graph',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h16M7 16l4-5 3 2 5-7"/><circle cx="7" cy="16" r="1.25"/><circle cx="11" cy="11" r="1.25"/><circle cx="14" cy="13" r="1.25"/><circle cx="19" cy="6" r="1.25"/></svg>',
+    label: 'Train graph',
+  },
+  {
+    id: 'map',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="18" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="19" cy="15" r="2"/><path d="M7 17l3-9M13.8 7.2l3.4 5.8M7 18h12"/></svg>',
+    label: 'Network map',
+  },
 ]);
 
 export const DEFAULT_GROUP_DEPARTURE = '06:40';
@@ -653,21 +665,22 @@ const renderTimetablePanel = (network, selectedTrainGroupId) => {
     : (() => {
       const rows = projectTimetableRows(network, activeTrain);
       const summary = calculateTimetableSummary(rows);
-      const routeStations = getTrainRouteStations(network, activeTrain);
-      const originIndex = routeStations.findIndex((station) => station.id === activeTrain.route[0]?.fromStationId);
-      const terminusIndex = routeStations.findIndex((station) => (
-        station.id === activeTrain.route[activeTrain.route.length - 1]?.toStationId
-      ));
-      const originOptions = routeStations.slice(0, terminusIndex).map((station) => `
-        <option value="${escapeHtml(station.id)}" ${station.id === routeStations[originIndex]?.id ? 'selected' : ''}>
-          ${escapeHtml(station.name)}
-        </option>
-      `).join('');
-      const terminusOptions = routeStations.slice(originIndex + 1).map((station) => `
-        <option value="${escapeHtml(station.id)}" ${station.id === routeStations[terminusIndex]?.id ? 'selected' : ''}>
-          ${escapeHtml(station.name)}
-        </option>
-      `).join('');
+      const originStationId = activeTrain.route[0]?.fromStationId;
+      const terminusStationId = activeTrain.route[activeTrain.route.length - 1]?.toStationId;
+      const stationOptions = [...network.stations]
+        .sort((left, right) => left.name.localeCompare(right.name))
+        .map((station) => `
+          <option value="${escapeHtml(station.id)}" ${station.id === originStationId ? 'selected' : ''}>
+            ${escapeHtml(station.name)}
+          </option>
+        `).join('');
+      const terminusOptions = [...network.stations]
+        .sort((left, right) => left.name.localeCompare(right.name))
+        .map((station) => `
+          <option value="${escapeHtml(station.id)}" ${station.id === terminusStationId ? 'selected' : ''}>
+            ${escapeHtml(station.name)}
+          </option>
+        `).join('');
       const timetableRowsMarkup = rows.map(({
         station,
         row,

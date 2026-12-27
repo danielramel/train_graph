@@ -124,7 +124,7 @@
     },
     {
       "id": "budapest-nyugati",
-      "name": "Budapest-Nyugati",
+      "name": "Nyugati",
       "tracks": 4,
       "lines": [
         "2",
@@ -357,10 +357,11 @@
     },
     {
       "id": "kelenfold",
-      "name": "Budapest-Kelenföld",
+      "name": "Kelenföld",
       "tracks": 4,
       "lines": [
-        "30a"
+        "30a",
+        "1"
       ]
     },
     {
@@ -414,10 +415,11 @@
     },
     {
       "id": "budapest-keleti",
-      "name": "Budapest-Keleti",
+      "name": "Keleti",
       "tracks": 4,
       "lines": [
-        "120a"
+        "120a",
+        "1"
       ]
     },
     {
@@ -601,7 +603,73 @@
       "id": "station-1798336095755-c6atw",
       "name": "Ferencváros",
       "tracks": 4,
-      "lines": []
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "budaors",
+      "name": "Budaörs",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "biatorbagy",
+      "name": "Biatorbágy",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "herceghalom",
+      "name": "Herceghalom",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "bicske",
+      "name": "Bicske",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "szarliget",
+      "name": "Szárliget",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "tatabanya",
+      "name": "Tatabánya",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "tata",
+      "name": "Tata",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "almasfuzito",
+      "name": "Almásfüzitő",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
     }
   ],
   "sections": [
@@ -1404,7 +1472,9 @@
       "distanceKm": 6.9,
       "speedKmh": 80,
       "tracks": 2,
-      "lines": []
+      "lines": [
+        "1"
+      ]
     },
     {
       "id": "section-1798336147852-ieffu",
@@ -1413,7 +1483,9 @@
       "distanceKm": 5.8,
       "speedKmh": 80,
       "tracks": 2,
-      "lines": []
+      "lines": [
+        "1"
+      ]
     },
     {
       "id": "section-1798336280123-h4soj",
@@ -1423,6 +1495,103 @@
       "speedKmh": 160,
       "tracks": 1,
       "lines": []
+    },
+    {
+      "id": "section-1798381985774-3vfiu",
+      "fromStationId": "station-1798336095755-c6atw",
+      "toStationId": "kobanya-felso",
+      "distanceKm": 4.6,
+      "speedKmh": 80,
+      "tracks": 2,
+      "lines": []
+    },
+    {
+      "id": "1-section-3",
+      "fromStationId": "kelenfold",
+      "toStationId": "budaors",
+      "distanceKm": 5.6,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-4",
+      "fromStationId": "budaors",
+      "toStationId": "biatorbagy",
+      "distanceKm": 11.6,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-5",
+      "fromStationId": "biatorbagy",
+      "toStationId": "herceghalom",
+      "distanceKm": 7.9,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-6",
+      "fromStationId": "herceghalom",
+      "toStationId": "bicske",
+      "distanceKm": 9.9,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-7",
+      "fromStationId": "bicske",
+      "toStationId": "szarliget",
+      "distanceKm": 4.6,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-8",
+      "fromStationId": "szarliget",
+      "toStationId": "tatabanya",
+      "distanceKm": 12.1,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-9",
+      "fromStationId": "tatabanya",
+      "toStationId": "tata",
+      "distanceKm": 10.2,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-10",
+      "fromStationId": "tata",
+      "toStationId": "almasfuzito",
+      "distanceKm": 8.8,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
     }
   ],
   "trainGroups": [
