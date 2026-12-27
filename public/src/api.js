@@ -1,7 +1,6 @@
-import { validateProject } from './schema.js';
+import { validateNetwork } from './schema.js';
 
-/** @typedef {import('./types.js').LineSummary} LineSummary */
-/** @typedef {import('./types.js').Project} Project */
+/** @typedef {import('./types.js').Network} Network */
 
 /**
  * @param {Response} response
@@ -15,38 +14,24 @@ const parseJsonResponse = async (response) => {
   return payload;
 };
 
-/** @returns {Promise<LineSummary[]>} */
-export const fetchLines = async () => {
-  const response = await fetch('/api/lines');
+/** @returns {Promise<Network>} */
+export const fetchNetwork = async () => {
+  const response = await fetch('/api/network');
   const data = await parseJsonResponse(response);
-  return Object.entries(data).map(([id, project]) => ({
-    id,
-    project: validateProject(project),
-  }));
+  return validateNetwork(data);
 };
 
 /**
- * @param {string} lineId
- * @returns {Promise<Project>}
+ * @param {Network} network
+ * @returns {Promise<Network>}
  */
-export const fetchLine = async (lineId) => {
-  const response = await fetch(`/api/lines/${encodeURIComponent(lineId)}`);
-  const data = await parseJsonResponse(response);
-  return validateProject(data);
-};
-
-/**
- * @param {string} lineId
- * @param {Project} project
- * @returns {Promise<Project>}
- */
-export const saveLine = async (lineId, project) => {
-  const validated = validateProject(project);
-  const response = await fetch(`/api/lines/${encodeURIComponent(lineId)}`, {
+export const saveNetwork = async (network) => {
+  const validated = validateNetwork(network);
+  const response = await fetch('/api/network', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(validated),
   });
   const data = await parseJsonResponse(response);
-  return validateProject(data);
+  return validateNetwork(data);
 };

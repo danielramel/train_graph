@@ -1,19 +1,18 @@
 import http from 'node:http';
-import { readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateProject } from './public/src/schema.js';
+import { validateNetwork } from './public/src/schema.js';
 
 /** @typedef {import('node:http').IncomingMessage} IncomingMessage */
 /** @typedef {import('node:http').ServerResponse} ServerResponse */
-/** @typedef {import('./public/src/types.js').Project} Project */
+/** @typedef {import('./public/src/types.js').Network} Network */
 /** @typedef {Error & { code?: string, statusCode?: number }} CodedError */
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
-const LINES_DIR = path.join(ROOT_DIR, 'lines');
+const NETWORK_FILE = path.join(ROOT_DIR, 'network.json');
 const PORT = Number(process.env.PORT) || 3000;
-const LINE_ID_PATTERN = /^[a-z0-9-]+(?: [a-z0-9-]+)*$/i;
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 const NO_STORE = 'no-store';
 
@@ -71,46 +70,25 @@ const readRequestBody = async (request) => {
   return Buffer.concat(chunks).toString('utf8');
 };
 
-/** @param {string} id @returns {string} */
-const lineFilePath = (id) => path.join(LINES_DIR, `${id}.json`);
-
-/**
- * @param {string} id
- * @returns {Promise<Project & { id: string }>}
- */
-const readLine = async (id) => {
-  const raw = await readFile(lineFilePath(id), 'utf8');
-  return { id, ...validateProject(JSON.parse(raw)) };
+/** @returns {Promise<Network>} */
+const readNetwork = async () => {
+  const raw = await readFile(NETWORK_FILE, 'utf8');
+  return validateNetwork(JSON.parse(raw));
 };
 
 /**
- * @param {string} id
- * @param {Project} project
+ * @param {Network} network
  * @returns {Promise<void>}
  */
-const writeLine = async (id, project) => {
-  const target = lineFilePath(id);
-  const temp = `${target}.${process.pid}.tmp`;
+const writeNetwork = async (network) => {
+  const temp = `${NETWORK_FILE}.${process.pid}.tmp`;
   try {
-    await writeFile(temp, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
-    await rename(temp, target);
+    await writeFile(temp, `${JSON.stringify(network, null, 2)}\n`, 'utf8');
+    await rename(temp, NETWORK_FILE);
   } catch (error) {
     await unlink(temp).catch(() => {});
     throw error;
   }
-};
-
-/** @returns {Promise<Record<string, Project & { id: string }>>} */
-const readAllLines = async () => {
-  const entries = await readdir(LINES_DIR);
-  const ids = entries
-    .filter((file) => file.endsWith('.json'))
-    .map((file) => path.basename(file, '.json'))
-    .sort();
-  const loaded = await Promise.all(ids.map(async (id) => (
-    /** @type {[string, Project & { id: string }]} */ ([id, await readLine(id)])
-  )));
-  return Object.fromEntries(loaded);
 };
 
 /**
@@ -120,28 +98,14 @@ const readAllLines = async () => {
  * @returns {Promise<void>}
  */
 const handleApiRequest = async (request, response, pathname) => {
-  if (request.method === 'GET' && pathname === '/api/lines') {
-    return sendJson(response, 200, await readAllLines());
-  }
-
-  const match = pathname.match(/^\/api\/lines\/([^/]+)$/);
-  if (!match) return sendJson(response, 404, { error: 'Endpoint not found' });
-
-  /** @type {string} */
-  let id;
-  try {
-    id = decodeURIComponent(match[1]);
-  } catch {
-    return sendJson(response, 404, { error: 'Endpoint not found' });
-  }
-  if (!LINE_ID_PATTERN.test(id)) return sendJson(response, 404, { error: 'Endpoint not found' });
+  if (pathname !== '/api/network') return sendJson(response, 404, { error: 'Endpoint not found' });
 
   if (request.method === 'GET') {
     try {
-      return sendJson(response, 200, await readLine(id));
+      return sendJson(response, 200, await readNetwork());
     } catch (error) {
       if (isCodedError(error) && error.code === 'ENOENT') {
-        return sendJson(response, 404, { error: `Line "${id}" not found` });
+        return sendJson(response, 404, { error: 'Network file not found' });
       }
       throw error;
     }
@@ -167,14 +131,14 @@ const handleApiRequest = async (request, response, pathname) => {
 
     let validated;
     try {
-      validated = validateProject(parsed);
+      validated = validateNetwork(parsed);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       return sendJson(response, 400, { error: error.message });
     }
 
-    await writeLine(id, validated);
-    return sendJson(response, 200, { id, ...validated });
+    await writeNetwork(validated);
+    return sendJson(response, 200, validated);
   }
 
   return sendJson(response, 405, { error: `Method ${request.method} not allowed` });

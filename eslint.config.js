@@ -3,7 +3,7 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['node_modules/**', 'lines/**'],
+    ignores: ['node_modules/**'],
   },
   js.configs.recommended,
   {
