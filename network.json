@@ -735,6 +735,183 @@
       "lines": [
         "70"
       ]
+    },
+    {
+      "id": "komarom",
+      "name": "Komárom",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "acs",
+      "name": "Ács",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "nagyszentjanos",
+      "name": "Nagyszentjános",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "gyorszentivan",
+      "name": "Győrszentiván",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "gyor",
+      "name": "Győr",
+      "tracks": 4,
+      "lines": [
+        "1",
+        "8"
+      ]
+    },
+    {
+      "id": "otteveny",
+      "name": "Öttevény",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "lebeny-mosonszentmiklos",
+      "name": "Lébény-Mosonszentmiklós",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "kimle-karolyhaza",
+      "name": "Kimle-Károlyháza",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "mosonmagyarovar",
+      "name": "Mosonmagyaróvár",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "hegyeshalom",
+      "name": "Hegyeshalom",
+      "tracks": 4,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "ikreny",
+      "name": "Ikrény",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "enese",
+      "name": "Enese",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "kony",
+      "name": "Kóny",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "csorna",
+      "name": "Csorna",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "rabatamasi",
+      "name": "Rábatamási",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "kapuvar",
+      "name": "Kapuvár",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "fertoendred",
+      "name": "Fertőendréd",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "petohaza",
+      "name": "Petőháza",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "fertoszentmiklos",
+      "name": "Fertőszentmiklós",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "pinnye",
+      "name": "Pinnye",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "fertoboz",
+      "name": "Fertőboz",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "sopron",
+      "name": "Sopron",
+      "tracks": 4,
+      "lines": [
+        "8"
+      ]
     }
   ],
   "sections": [
@@ -1753,6 +1930,248 @@
       "tracks": 2,
       "lines": [
         "2"
+      ]
+    },
+    {
+      "id": "1-section-11",
+      "fromStationId": "almasfuzito",
+      "toStationId": "komarom",
+      "distanceKm": 11.2,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-12",
+      "fromStationId": "komarom",
+      "toStationId": "acs",
+      "distanceKm": 9.1,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-13",
+      "fromStationId": "acs",
+      "toStationId": "nagyszentjanos",
+      "distanceKm": 10.2,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-14",
+      "fromStationId": "nagyszentjanos",
+      "toStationId": "gyorszentivan",
+      "distanceKm": 9.2,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-15",
+      "fromStationId": "gyorszentivan",
+      "toStationId": "gyor",
+      "distanceKm": 8.8,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-16",
+      "fromStationId": "gyor",
+      "toStationId": "otteveny",
+      "distanceKm": 13,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-17",
+      "fromStationId": "otteveny",
+      "toStationId": "lebeny-mosonszentmiklos",
+      "distanceKm": 6.2,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-18",
+      "fromStationId": "lebeny-mosonszentmiklos",
+      "toStationId": "kimle-karolyhaza",
+      "distanceKm": 8.2,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-19",
+      "fromStationId": "kimle-karolyhaza",
+      "toStationId": "mosonmagyarovar",
+      "distanceKm": 7.7,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "1-section-20",
+      "fromStationId": "mosonmagyarovar",
+      "toStationId": "hegyeshalom",
+      "distanceKm": 11.3,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "8-section-1",
+      "fromStationId": "gyor",
+      "toStationId": "ikreny",
+      "distanceKm": 9.1,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-2",
+      "fromStationId": "ikreny",
+      "toStationId": "enese",
+      "distanceKm": 7.6,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-3",
+      "fromStationId": "enese",
+      "toStationId": "kony",
+      "distanceKm": 5.3,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-4",
+      "fromStationId": "kony",
+      "toStationId": "csorna",
+      "distanceKm": 8.8,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-5",
+      "fromStationId": "csorna",
+      "toStationId": "rabatamasi",
+      "distanceKm": 6.6,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-6",
+      "fromStationId": "rabatamasi",
+      "toStationId": "kapuvar",
+      "distanceKm": 8.7,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-7",
+      "fromStationId": "kapuvar",
+      "toStationId": "fertoendred",
+      "distanceKm": 8.7,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-8",
+      "fromStationId": "fertoendred",
+      "toStationId": "petohaza",
+      "distanceKm": 3.5,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-9",
+      "fromStationId": "petohaza",
+      "toStationId": "fertoszentmiklos",
+      "distanceKm": 2.2,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-10",
+      "fromStationId": "fertoszentmiklos",
+      "toStationId": "pinnye",
+      "distanceKm": 6.8,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-11",
+      "fromStationId": "pinnye",
+      "toStationId": "fertoboz",
+      "distanceKm": 6.5,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
+      ]
+    },
+    {
+      "id": "8-section-12",
+      "fromStationId": "fertoboz",
+      "toStationId": "sopron",
+      "distanceKm": 10.5,
+      "speedKmh": 120,
+      "tracks": 1,
+      "lines": [
+        "8"
       ]
     }
   ],
