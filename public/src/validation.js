@@ -26,6 +26,47 @@ export const isPlainObject = (value) => value !== null && typeof value === 'obje
  * @returns {value is string}
  */
 export const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0;
+
+/**
+ * Normalize line numbers by trimming, removing empties and deduplicating while
+ * preserving first-seen order.
+ * @param {unknown} values
+ * @returns {string[]}
+ */
+export const normalizeLineNumbers = (values) => {
+  if (!Array.isArray(values)) return [];
+  /** @type {string[]} */
+  const lines = [];
+  const seen = new Set();
+  for (const value of values) {
+    if (!isNonEmptyString(value)) continue;
+    const line = value.trim();
+    if (seen.has(line)) continue;
+    seen.add(line);
+    lines.push(line);
+  }
+  return lines;
+};
+
+/**
+ * @param {unknown} value
+ * @returns {value is string[]}
+ */
+export const isValidLineNumbers = (value) => (
+  Array.isArray(value) && value.every(isNonEmptyString)
+);
+
+/**
+ * Lines shared by two endpoint stations.
+ * @param {unknown} leftLines
+ * @param {unknown} rightLines
+ * @returns {string[]}
+ */
+export const getCommonLineNumbers = (leftLines, rightLines) => {
+  const right = new Set(Array.isArray(rightLines) ? rightLines : []);
+  const left = Array.isArray(leftLines) ? leftLines : [];
+  return normalizeLineNumbers(left.filter((line) => right.has(line)));
+};
 /**
  * @param {unknown} value
  * @returns {value is number}

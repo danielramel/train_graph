@@ -2,69 +2,148 @@ import { parseTime } from './utils.js';
 import {
   DEFAULT_ACCELERATION,
   DEFAULT_DECELERATION,
-  DEFAULT_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_INTERVAL_MINUTES,
   MAX_GROUP_SERVICES,
 } from './constants.js';
 import { recalculateTrainTimetable } from './domain.js';
 import {
   assert,
+  getCommonLineNumbers,
   isFiniteNumber,
   isNonEmptyString,
   isPlainObject,
   isValidAcceleration,
   isValidDeceleration,
   isValidIntervalMinutes,
-  isValidSectionTracks,
+  isValidLineNumbers,
   isValidServiceCount,
   isValidTracks,
+  normalizeLineNumbers,
 } from './validation.js';
 
-/** @typedef {import('./types.js').Project} Project */
+/** @typedef {import('./types.js').Network} Network */
+/** @typedef {import('./types.js').PathLeg} PathLeg */
+/** @typedef {import('./types.js').Section} Section */
 /** @typedef {import('./types.js').Station} Station */
 /** @typedef {import('./types.js').TimetableRow} TimetableRow */
 /** @typedef {import('./types.js').TrainGroup} TrainGroup */
 
 /**
- * Validate and normalize a persisted station. This is the boundary check for
- * data loaded from disk or from the API; domain mutation guards can assume
- * these invariants hold afterwards.
  * @param {unknown} station
  * @param {number} index
- * @param {number} totalCount
  * @returns {Station}
  */
-const validateStation = (station, index, totalCount) => {
+const validateStation = (station, index) => {
   assert(isPlainObject(station), `Station at index ${index} must be an object`);
   assert(isNonEmptyString(station.id), `Station at index ${index} requires a non-empty id`);
   assert(isNonEmptyString(station.name), `Station "${station.id}" requires a non-empty name`);
-  assert(isFiniteNumber(station.distance) && station.distance >= 0,
-    `Station "${station.id}" requires a non-negative finite distance`);
-  assert(isFiniteNumber(station.speed),
-    `Station "${station.id}" requires a finite speed`);
   assert(isValidTracks(station.tracks),
     `Station "${station.id}" tracks must be an integer between 1 and 4`);
-  assert(isValidSectionTracks(station.sectionTracks),
-    `Station "${station.id}" section tracks must be an integer between 1 and 4`,
-  );
-
-  if (index === 0) {
-    assert(station.distance === 0, 'First station distance must be 0');
-  }
-  if (index === totalCount - 1) {
-    assert(station.speed === 0, 'Final station speed must be 0');
-  } else {
-    assert(station.speed > 0, `Station "${station.id}" section speed must be greater than 0`);
-  }
+  const rawLines = station.lines ?? [];
+  assert(isValidLineNumbers(rawLines),
+    `Station "${station.id}" lines must be an array of non-empty strings`);
 
   return {
     id: station.id.trim(),
     name: station.name.trim(),
-    distance: station.distance,
-    speed: station.speed,
     tracks: station.tracks,
-    sectionTracks: typeof station.sectionTracks === 'number' ? station.sectionTracks : 2,
+    lines: normalizeLineNumbers(rawLines),
   };
+};
+
+/**
+ * @param {unknown} section
+ * @param {number} index
+ * @param {Map<string, Station>} stationsById
+ * @returns {Section}
+ */
+const validateSection = (section, index, stationsById) => {
+  assert(isPlainObject(section), `Section at index ${index} must be an object`);
+  assert(isNonEmptyString(section.id), `Section at index ${index} requires a non-empty id`);
+  assert(isNonEmptyString(section.fromStationId),
+    `Section "${section.id}" requires a non-empty fromStationId`);
+  assert(isNonEmptyString(section.toStationId),
+    `Section "${section.id}" requires a non-empty toStationId`);
+  const id = section.id.trim();
+  const fromStationId = section.fromStationId.trim();
+  const toStationId = section.toStationId.trim();
+  assert(fromStationId !== toStationId,
+    `Section "${id}" must connect two different stations`);
+  const fromStation = stationsById.get(fromStationId);
+  const toStation = stationsById.get(toStationId);
+  assert(fromStation, `Section "${id}" from station "${fromStationId}" does not exist`);
+  assert(toStation, `Section "${id}" to station "${toStationId}" does not exist`);
+  assert(isFiniteNumber(section.distanceKm) && section.distanceKm > 0,
+    `Section "${id}" distanceKm must be a positive finite number`);
+  assert(isFiniteNumber(section.speedKmh) && section.speedKmh > 0,
+    `Section "${id}" speedKmh must be a positive finite number`);
+  assert(isValidTracks(section.tracks),
+    `Section "${id}" tracks must be an integer between 1 and 4`);
+
+  return {
+    id,
+    fromStationId,
+    toStationId,
+    distanceKm: section.distanceKm,
+    speedKmh: section.speedKmh,
+    tracks: section.tracks,
+    lines: getCommonLineNumbers(fromStation.lines, toStation.lines),
+  };
+};
+
+/**
+ * @param {unknown} value
+ * @param {string} label
+ * @param {Map<string, Section>} sectionsById
+ * @param {Set<string>} stationIds
+ * @returns {PathLeg[]}
+ */
+const validatePath = (value, label, sectionsById, stationIds) => {
+  assert(Array.isArray(value) && value.length >= 1,
+    `${label} must contain at least one section`);
+  /** @type {PathLeg[]} */
+  const path = [];
+  /** @type {string[]} */
+  const visitedStations = [];
+  let previousTo = '';
+
+  value.forEach((rawLeg, index) => {
+    assert(isPlainObject(rawLeg), `${label} leg ${index} must be an object`);
+    assert(isNonEmptyString(rawLeg.sectionId),
+      `${label} leg ${index} requires a non-empty sectionId`);
+    assert(isNonEmptyString(rawLeg.fromStationId),
+      `${label} leg ${index} requires a non-empty fromStationId`);
+    assert(isNonEmptyString(rawLeg.toStationId),
+      `${label} leg ${index} requires a non-empty toStationId`);
+    const sectionId = rawLeg.sectionId.trim();
+    const fromStationId = rawLeg.fromStationId.trim();
+    const toStationId = rawLeg.toStationId.trim();
+    const section = sectionsById.get(sectionId);
+    assert(section, `${label} leg ${index} references missing section "${sectionId}"`);
+    const forward = section.fromStationId === fromStationId
+      && section.toStationId === toStationId;
+    const reverse = section.toStationId === fromStationId
+      && section.fromStationId === toStationId;
+    assert(forward || reverse,
+      `${label} leg ${index} must match the endpoints of section "${sectionId}"`);
+    if (index === 0) {
+      assert(stationIds.has(fromStationId),
+        `${label} leg 0 starts at missing station "${fromStationId}"`);
+      visitedStations.push(fromStationId);
+    } else {
+      assert(previousTo === fromStationId,
+        `${label} leg ${index} must start at "${previousTo}"`);
+    }
+    assert(stationIds.has(toStationId),
+      `${label} leg ${index} ends at missing station "${toStationId}"`);
+    visitedStations.push(toStationId);
+    path.push({ sectionId, fromStationId, toStationId });
+    previousTo = toStationId;
+  });
+
+  assert(new Set(visitedStations).size === visitedStations.length,
+    `${label} must be a simple path without repeated stations`);
+  return path;
 };
 
 /**
@@ -76,57 +155,52 @@ const validateStation = (station, index, totalCount) => {
  */
 const validateTimetableRow = (row, index, stationCount, groupId) => {
   assert(isPlainObject(row), `Timetable row ${index} on train group "${groupId}" must be an object`);
-  assert(typeof row.arrival === 'string', `Timetable row ${index} on train group "${groupId}" requires an arrival time`);
+  assert(typeof row.arrival === 'string',
+    `Timetable row ${index} on train group "${groupId}" requires an arrival time`);
   parseTime(row.arrival);
-  assert('reserveTime' in row || 'extraRun' in row || 'run' in row,
-    `Timetable row ${index} on train group "${groupId}" requires reserve time`);
-  const rawReserveTime = 'reserveTime' in row
-    ? row.reserveTime
-    : 'extraRun' in row
-      ? row.extraRun
-      : 0;
-  assert(typeof rawReserveTime === 'number' && Number.isInteger(rawReserveTime),
+  assert(typeof row.reserveTime === 'number' && Number.isInteger(row.reserveTime),
     `Timetable row ${index} on train group "${groupId}" reserve time must be an integer`);
   assert(typeof row.dwell === 'number' && Number.isInteger(row.dwell),
     `Timetable row ${index} on train group "${groupId}" dwell must be an integer`);
-  assert(typeof row.stops === 'undefined' || typeof row.stops === 'boolean',
+  assert(typeof row.stops === 'boolean',
     `Timetable row ${index} on train group "${groupId}" stops must be a boolean`);
-  assert(typeof row.sectionStops === 'undefined'
-    || (typeof row.sectionStops === 'number' && Number.isInteger(row.sectionStops) && row.sectionStops >= 0),
+  assert(typeof row.sectionStops === 'number' && Number.isInteger(row.sectionStops)
+    && row.sectionStops >= 0,
   `Timetable row ${index} on train group "${groupId}" section stops must be a non-negative integer`);
   const isFirst = index === 0;
   const isLast = index === stationCount - 1;
-  assert(isFirst ? rawReserveTime === 0 : rawReserveTime >= 0,
+  assert(isFirst ? row.reserveTime === 0 : row.reserveTime >= 0,
     `Timetable row ${index} on train group "${groupId}" has invalid reserve time`);
   assert(isFirst || isLast ? row.dwell === 0 : row.dwell >= 0,
     `Timetable row ${index} on train group "${groupId}" has invalid dwell time`);
-  const stops = row.dwell > 0 ? true : (typeof row.stops === 'boolean' ? row.stops : true);
-  const sectionStops = isFirst ? 0 : (typeof row.sectionStops === 'number' ? row.sectionStops : 0);
-  const reserveTime = rawReserveTime;
+  assert(!isFirst || row.sectionStops === 0,
+    `Timetable row ${index} on train group "${groupId}" cannot have section stops at the origin`);
+  const stops = row.dwell > 0 ? true : row.stops;
+  const dwell = stops ? row.dwell : 0;
 
   return {
     arrival: row.arrival,
-    reserveTime,
-    dwell: stops ? row.dwell : 0,
+    reserveTime: row.reserveTime,
+    dwell,
     stops,
-    sectionStops,
+    sectionStops: row.sectionStops,
   };
 };
 
 /**
- * Validate a persisted train group, migrate legacy fields, and normalize its
+ * Validate a persisted train group, its route and timetable, and normalize its
  * timetable using the shared domain calculation.
  * @param {unknown} group
  * @param {number} index
- * @param {Station[]} stations
+ * @param {Network} network
+ * @param {Map<string, Section>} sectionsById
+ * @param {Set<string>} stationIds
  * @returns {TrainGroup}
  */
-const validateTrainGroup = (group, index, stations) => {
+const validateTrainGroup = (group, index, network, sectionsById, stationIds) => {
   assert(isPlainObject(group), `Train group at index ${index} must be an object`);
   assert(isNonEmptyString(group.id), `Train group at index ${index} requires a non-empty id`);
   assert(isNonEmptyString(group.name), `Train group "${group.id}" requires a non-empty name`);
-  assert(group.direction === 1 || group.direction === -1,
-    `Train group "${group.id}" direction must be 1 or -1`);
   assert(isValidServiceCount(group.serviceCount),
     `Train group "${group.id}" service count must be between 1 and ${MAX_GROUP_SERVICES}`);
   assert(isValidIntervalMinutes(group.intervalMinutes),
@@ -138,43 +212,22 @@ const validateTrainGroup = (group, index, stations) => {
   assert(isValidDeceleration(deceleration),
     `Train group "${group.id}" deceleration must be at least 0.1 m/s²`);
 
-  const groupId = group.id.trim();
-  const groupName = group.name.trim();
-  const routeStations = group.direction === 1 ? stations : [...stations].reverse();
-  const rawOriginStationId = group.originStationId;
-  const rawTerminusStationId = group.terminusStationId;
-  const hasOrigin = typeof rawOriginStationId === 'string';
-  const hasTerminus = typeof rawTerminusStationId === 'string';
-  assert(hasOrigin === hasTerminus,
-    `Train group "${groupId}" must define both originStationId and terminusStationId`);
-  const originStationId = typeof rawOriginStationId === 'string'
-    ? rawOriginStationId.trim()
-    : routeStations[0].id;
-  const terminusStationId = typeof rawTerminusStationId === 'string'
-    ? rawTerminusStationId.trim()
-    : routeStations[routeStations.length - 1].id;
-  const originIndex = routeStations.findIndex((station) => station.id === originStationId);
-  const terminusIndex = routeStations.findIndex((station) => station.id === terminusStationId);
-  assert(originIndex >= 0, `Train group "${group.id}" origin station does not exist`);
-  assert(terminusIndex >= 0, `Train group "${group.id}" terminus station does not exist`);
-  assert(terminusIndex > originIndex,
-    `Train group "${group.id}" terminus must follow its origin in the selected direction`);
-
-  const routeLength = terminusIndex - originIndex + 1;
+  const id = group.id.trim();
+  const name = group.name.trim();
+  const route = validatePath(group.route, `Train group "${id}" route`, sectionsById, stationIds);
+  const routeLength = route.length + 1;
   const rawTimetable = group.timetable;
   assert(Array.isArray(rawTimetable) && rawTimetable.length === routeLength,
-    `Train group "${group.id}" timetable length must match its route (${routeLength})`);
+    `Train group "${id}" timetable length must match its route (${routeLength})`);
 
   const validatedRows = rawTimetable.map((row, rowIndex) => (
-    validateTimetableRow(row, rowIndex, routeLength, groupId)
+    validateTimetableRow(row, rowIndex, routeLength, id)
   ));
   /** @type {TrainGroup} */
   const train = {
-    id: groupId,
-    name: groupName,
-    direction: group.direction,
-    originStationId,
-    terminusStationId,
+    id,
+    name,
+    route,
     serviceCount: group.serviceCount,
     intervalMinutes: group.intervalMinutes,
     acceleration,
@@ -184,57 +237,53 @@ const validateTrainGroup = (group, index, stations) => {
 
   return {
     ...train,
-    timetable: recalculateTrainTimetable(stations, train),
+    timetable: recalculateTrainTimetable(network, train),
   };
 };
 
 /**
- * Validate a project loaded from disk or received from the API. Also migrates
- * legacy train fields and recomputes timetables with the current calculation
- * rules, so callers always receive a canonical project.
+ * Validate and normalize a persisted network. This is the boundary check for
+ * data loaded from disk or received from the API.
  * @param {unknown} value
- * @returns {Project}
+ * @returns {Network}
  */
-export const validateProject = (value) => {
-  assert(isPlainObject(value), 'Project must be an object');
-  assert(isNonEmptyString(value.name), 'Project requires a non-empty name');
-  assert(Array.isArray(value.stations) && value.stations.length >= 2,
-    'Project must contain at least 2 stations');
-  const rawTrainGroups = Array.isArray(value.trainGroups)
-    ? value.trainGroups
-    : Array.isArray(value.trains)
-      ? value.trains.map((train) => ({
-        ...(isPlainObject(train) ? train : {}),
-        serviceCount: 1,
-        intervalMinutes: DEFAULT_GROUP_INTERVAL_MINUTES,
-        acceleration: DEFAULT_ACCELERATION,
-        deceleration: DEFAULT_DECELERATION,
-      }))
-      : null;
-  assert(rawTrainGroups, 'Project trainGroups must be an array');
+export const validateNetwork = (value) => {
+  assert(isPlainObject(value), 'Network must be an object');
+  assert(isNonEmptyString(value.name), 'Network requires a non-empty name');
+  assert(Array.isArray(value.stations) && value.stations.length >= 1,
+    'Network must contain at least 1 station');
+  assert(Array.isArray(value.sections), 'Network sections must be an array');
+  assert(Array.isArray(value.trainGroups), 'Network trainGroups must be an array');
 
-  const stations = value.stations.map((station, index, list) => (
-    validateStation(station, index, list.length)
-  ));
-
+  const stations = value.stations.map((station, index) => validateStation(station, index));
   const stationIds = new Set(stations.map((station) => station.id));
   assert(stationIds.size === stations.length, 'Station IDs must be unique');
+  const stationsById = new Map(stations.map((station) => [station.id, station]));
 
-  const distancesOrdered = stations.every((station, index) => (
-    index === 0 || station.distance >= stations[index - 1].distance
+  const sections = value.sections.map((section, index) => (
+    validateSection(section, index, stationsById)
   ));
-  assert(distancesOrdered, 'Stations must be ordered by non-decreasing distance');
+  const sectionsById = new Map(sections.map((section) => [section.id, section]));
+  assert(sectionsById.size === sections.length, 'Section IDs must be unique');
 
-  const trainGroups = rawTrainGroups.map((group, index) => (
-    validateTrainGroup(group, index, stations)
+  const networkName = value.name.trim();
+  const baseNetwork = {
+    name: networkName,
+    stations,
+    sections,
+    trainGroups: [],
+  };
+
+  const trainGroups = value.trainGroups.map((group, index) => (
+    validateTrainGroup(group, index, baseNetwork, sectionsById, stationIds)
   ));
-
   const groupIds = new Set(trainGroups.map((group) => group.id));
   assert(groupIds.size === trainGroups.length, 'Train group IDs must be unique');
 
   return {
-    name: value.name.trim(),
+    name: networkName,
     stations,
+    sections,
     trainGroups,
   };
 };

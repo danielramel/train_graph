@@ -4,30 +4,45 @@
  * @typedef {object} Station
  * @property {string} id
  * @property {string} name
- * @property {number} distance Kilometres from the line origin.
- * @property {number} speed Section speed limit in km/h; 0 on the final station.
- * @property {number} tracks Platform count.
- * @property {number} sectionTracks Track count for the section after this station.
+ * @property {number} tracks Track count.
+ * @property {string[]} lines Line numbers serving this station.
+ */
+
+/**
+ * A physical track segment between two stations. Sections are bidirectional
+ * and can be referenced by any train route.
+ * @typedef {object} Section
+ * @property {string} id
+ * @property {string} fromStationId
+ * @property {string} toStationId
+ * @property {number} distanceKm
+ * @property {number} speedKmh
+ * @property {number} tracks Track count for this section.
+ * @property {string[]} lines Line numbers shared by both endpoint stations.
+ */
+
+/**
+ * One traversal of a section in a path.
+ * @typedef {object} PathLeg
+ * @property {string} sectionId
+ * @property {string} fromStationId
+ * @property {string} toStationId
  */
 
 /**
  * @typedef {object} TimetableRow
  * @property {string} arrival HH:MM arrival time.
  * @property {number} reserveTime Extra minutes added to the calculated run.
- * @property {number} [extraRun] Legacy alias for reserveTime.
- * @property {number} [run] Legacy running-time field.
  * @property {number} dwell Minutes spent at the station.
  * @property {boolean} stops Whether the service stops at the station.
- * @property {number} sectionStops Additional intermediate stops in the section.
+ * @property {number} sectionStops Additional intermediate stops in the arriving section.
  */
 
 /**
  * @typedef {object} TrainGroup
  * @property {string} id
  * @property {string} name
- * @property {1 | -1} direction
- * @property {string} originStationId
- * @property {string} terminusStationId
+ * @property {PathLeg[]} route Ordered sections travelled by the service.
  * @property {number} serviceCount
  * @property {number} intervalMinutes
  * @property {number} acceleration Metres per second squared.
@@ -36,9 +51,10 @@
  */
 
 /**
- * @typedef {object} Project
+ * @typedef {object} Network
  * @property {string} name
  * @property {Station[]} stations
+ * @property {Section[]} sections
  * @property {TrainGroup[]} trainGroups
  */
 
@@ -50,7 +66,7 @@
  * @typedef {object} TimetableProjectionRow
  * @property {Station} station
  * @property {TimetableRow} row
- * @property {number} calculatedRun
+ * @property {number} allocatedRun
  * @property {number} calculatedRunSeconds
  * @property {number} run
  * @property {string} departure
@@ -71,7 +87,46 @@
  * @property {number} maxSpeed
  */
 
-/** @typedef {Partial<Pick<Station, 'name' | 'distance' | 'speed' | 'tracks' | 'sectionTracks'>>} StationPatch */
+/**
+ * @typedef {object} RouteGeometry
+ * @property {Station[]} stations
+ * @property {Section[]} sections
+ * @property {number[]} stationDistances
+ * @property {number} totalDistance
+ * @property {number} sectionCount
+ * @property {number} maxSpeed
+ */
+
+/**
+ * @typedef {TimetableProjectionRow & {
+ *   arrivalMinute: number,
+ *   departureMinute: number,
+ *   routeDistanceKm: number,
+ * }} RouteTimelinePoint
+ */
+
+/**
+ * @typedef {object} RouteServiceSegment
+ * @property {RouteTimelinePoint[]} points
+ * @property {boolean} continuesBefore
+ * @property {boolean} continuesAfter
+ */
+
+/**
+ * @typedef {object} RouteContinuation
+ * @property {PathLeg[]} legs Section added before or after the current route.
+ * @property {string} startStationId First station of the continuation.
+ * @property {string} endStationId Last station of the continuation.
+ */
+
+/**
+ * @typedef {object} RouteContinuations
+ * @property {RouteContinuation[]} before Ways to extend the route at its origin.
+ * @property {RouteContinuation[]} after Ways to extend the route at its terminus.
+ */
+
+/** @typedef {Partial<Pick<Station, 'name' | 'tracks' | 'lines'>>} StationPatch */
+/** @typedef {Partial<Pick<Section, 'distanceKm' | 'speedKmh' | 'tracks'>>} SectionPatch */
 /** @typedef {Partial<Pick<TrainGroup, 'name' | 'serviceCount' | 'intervalMinutes' | 'acceleration' | 'deceleration'>>} TrainGroupPatch */
 /** @typedef {Partial<Pick<TimetableRow, 'reserveTime' | 'dwell' | 'stops' | 'sectionStops'>>} TimetableRowPatch */
 
@@ -97,25 +152,16 @@
  */
 
 /**
- * @typedef {object} LineSummary
- * @property {string} id
- * @property {Project} project
- */
-
-/**
  * @typedef {object} Toast
  * @property {number} id
  * @property {string} message
  */
 
 /**
- * @typedef {object} PickerState
- * @property {'picker'} page
- * @property {LineSummary[]} lines
- * @property {boolean} loading
- * @property {boolean} groupDialogOpen
- * @property {string} groupDialogError
- * @property {Toast | null} toast
+ * @typedef {object} StationDialogDraft
+ * @property {string} name
+ * @property {number} tracks
+ * @property {string[]} lines
  */
 
 /**
@@ -127,9 +173,8 @@
 /**
  * @typedef {object} WorkspaceState
  * @property {'workspace'} page
- * @property {string} lineId
- * @property {'infrastructure' | 'timetable' | 'graph'} view
- * @property {Project | null} project
+ * @property {'infrastructure' | 'timetable' | 'graph' | 'map'} view
+ * @property {Network | null} network
  * @property {string | null} selectedTrainGroupId
  * @property {boolean} loading
  * @property {string} saveStatus
@@ -137,10 +182,17 @@
  * @property {Toast | null} toast
  * @property {boolean} groupDialogOpen
  * @property {string} groupDialogError
+ * @property {PathLeg[] | null} groupDialogRoute
+ * @property {boolean} stationDialogOpen
+ * @property {'station' | 'connect'} stationDialogStep
+ * @property {string} stationDialogError
+ * @property {StationDialogDraft | null} stationDialogDraft
+ * @property {boolean} sectionDialogOpen
+ * @property {string} sectionDialogError
  */
 
-/** @typedef {PickerState | ErrorState | WorkspaceState} AppState */
+/** @typedef {WorkspaceState | ErrorState} AppState */
 
-/** @typedef {WorkspaceState & { project: Project }} WorkspaceViewState */
+/** @typedef {WorkspaceState & { network: Network }} WorkspaceViewState */
 
 export {};
