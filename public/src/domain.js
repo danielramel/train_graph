@@ -1054,7 +1054,8 @@ export const setTrainRoute = (network, trainId, route) => {
 export const updateTrainRoute = (network, trainId, originStationId, terminusStationId) => {
   const train = network.trainGroups.find((item) => item.id === trainId);
   if (!train) return network;
-  const nextRoute = trimRoute(network, train.route, originStationId, terminusStationId);
+  const nextRoute = trimRoute(network, train.route, originStationId, terminusStationId)
+    ?? findRouteBetweenStations(network, originStationId, terminusStationId);
   if (!nextRoute) return network;
   return setTrainRoute(network, trainId, nextRoute);
 };

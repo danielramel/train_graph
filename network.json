@@ -2426,6 +2426,126 @@
           "sectionId": "2-section-2",
           "fromStationId": "ujpest",
           "toStationId": "angyalfold"
+        },
+        {
+          "sectionId": "2-section-1",
+          "fromStationId": "angyalfold",
+          "toStationId": "budapest-nyugati"
+        },
+        {
+          "sectionId": "100-section-1",
+          "fromStationId": "budapest-nyugati",
+          "toStationId": "varosliget-elagazas"
+        },
+        {
+          "sectionId": "100-section-2",
+          "fromStationId": "varosliget-elagazas",
+          "toStationId": "kobanya-kispest"
+        },
+        {
+          "sectionId": "100-section-3",
+          "fromStationId": "kobanya-kispest",
+          "toStationId": "pestszentlorinc"
+        },
+        {
+          "sectionId": "100-section-4",
+          "fromStationId": "pestszentlorinc",
+          "toStationId": "vecses"
+        },
+        {
+          "sectionId": "100-section-5",
+          "fromStationId": "vecses",
+          "toStationId": "ullo"
+        },
+        {
+          "sectionId": "100-section-6",
+          "fromStationId": "ullo",
+          "toStationId": "monor"
+        },
+        {
+          "sectionId": "100-section-7",
+          "fromStationId": "monor",
+          "toStationId": "pilis"
+        },
+        {
+          "sectionId": "100-section-8",
+          "fromStationId": "pilis",
+          "toStationId": "albertirsa"
+        },
+        {
+          "sectionId": "100-section-9",
+          "fromStationId": "albertirsa",
+          "toStationId": "cegled"
+        },
+        {
+          "sectionId": "140-section-1",
+          "fromStationId": "cegled",
+          "toStationId": "nyarsapat"
+        },
+        {
+          "sectionId": "140-section-2",
+          "fromStationId": "nyarsapat",
+          "toStationId": "nagykoros"
+        },
+        {
+          "sectionId": "140-section-3",
+          "fromStationId": "nagykoros",
+          "toStationId": "katonatelep"
+        },
+        {
+          "sectionId": "140-section-4",
+          "fromStationId": "katonatelep",
+          "toStationId": "kecskemet"
+        },
+        {
+          "sectionId": "140-section-5",
+          "fromStationId": "kecskemet",
+          "toStationId": "varosfold"
+        },
+        {
+          "sectionId": "140-section-6",
+          "fromStationId": "varosfold",
+          "toStationId": "kunszallas"
+        },
+        {
+          "sectionId": "140-section-7",
+          "fromStationId": "kunszallas",
+          "toStationId": "kiskunfelegyhaza"
+        },
+        {
+          "sectionId": "140-section-8",
+          "fromStationId": "kiskunfelegyhaza",
+          "toStationId": "station-1797947981014-pommb"
+        },
+        {
+          "sectionId": "140-section-9",
+          "fromStationId": "station-1797947981014-pommb",
+          "toStationId": "csengele"
+        },
+        {
+          "sectionId": "140-section-10",
+          "fromStationId": "csengele",
+          "toStationId": "kistelek"
+        },
+        {
+          "sectionId": "140-section-11",
+          "fromStationId": "kistelek",
+          "toStationId": "balastya"
+        },
+        {
+          "sectionId": "140-section-12",
+          "fromStationId": "balastya",
+          "toStationId": "szatymaz"
+        },
+        {
+          "sectionId": "140-section-13",
+          "fromStationId": "szatymaz",
+          "toStationId": "kiskundorozsma"
+        },
+        {
+          "sectionId": "140-section-14",
+          "fromStationId": "kiskundorozsma",
+          "toStationId": "szeged"
         }
       ],
       "serviceCount": 20,
@@ -2470,6 +2590,174 @@
         },
         {
           "arrival": "07:09",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:16",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:21",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:28",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:32",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:39",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:46",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "07:53",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:01",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:08",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:20",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:28",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:35",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:42",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:48",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "08:57",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:02",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:10",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:17",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:24",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:31",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:37",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:44",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:51",
+          "reserveTime": 0,
+          "dwell": 1,
+          "stops": true,
+          "sectionStops": 0
+        },
+        {
+          "arrival": "09:56",
           "reserveTime": 0,
           "dwell": 0,
           "stops": true,

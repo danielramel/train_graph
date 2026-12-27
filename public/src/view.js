@@ -775,7 +775,7 @@ const renderTimetablePanel = (network, selectedTrainGroupId) => {
             <label class="train-route-field">
               <span>ORIGIN</span>
               <select data-train-field="originStationId" aria-label="Train origin">
-                ${originOptions}
+                ${stationOptions}
               </select>
             </label>
             <label class="train-route-field">
