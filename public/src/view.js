@@ -9,10 +9,12 @@ import {
 import {
   calculateInfrastructureStats,
   calculateTimetableSummary,
-  getTrainRoute,
-  getTrainStations,
+  getPathGeometry,
+  getRouteContinuations,
+  getTrainRouteStations,
   projectTimetableRows,
 } from './domain.js';
+import { getNetworkLines } from './networkMap.js';
 import {
   DEFAULT_ACCELERATION,
   DEFAULT_DECELERATION,
@@ -26,18 +28,25 @@ import {
 } from './constants.js';
 
 /** @typedef {import('./types.js').AppState} AppState */
-/** @typedef {import('./types.js').LineSummary} LineSummary */
-/** @typedef {import('./types.js').Project} Project */
+/** @typedef {import('./types.js').Network} Network */
+/** @typedef {import('./types.js').RouteContinuation} RouteContinuation */
+/** @typedef {import('./types.js').Station} Station */
+/** @typedef {import('./types.js').WorkspaceState} WorkspaceState */
 /** @typedef {import('./types.js').WorkspaceViewState} WorkspaceViewState */
 
 const WORKSPACE_VIEWS = Object.freeze([
   { id: 'infrastructure', icon: '▥', label: 'Infrastructure' },
   { id: 'timetable', icon: '◷', label: 'Timetable' },
   { id: 'graph', icon: '⌁', label: 'Train graph' },
+  { id: 'map', icon: '◉', label: 'Network map' },
 ]);
 
 export const DEFAULT_GROUP_DEPARTURE = '06:40';
 export const DEFAULT_GROUP_INTERVAL = DEFAULT_GROUP_INTERVAL_MINUTES;
+const DEFAULT_SECTION_DISTANCE_KM = 1;
+const DEFAULT_SECTION_SPEED_KMH = 100;
+const DEFAULT_SECTION_TRACKS = 2;
+const DEFAULT_STATION_TRACKS = 2;
 
 /** @param {string} message @returns {string} */
 const renderErrorView = (message) => `
@@ -49,136 +58,274 @@ const renderErrorView = (message) => `
     <div class="eyebrow"><span class="eyebrow-line"></span> ERROR</div>
     <h1>Unable to load view</h1>
     <p>${escapeHtml(message)}</p>
-    <a class="button button-primary" href="/" data-nav>Back to projects</a>
+    <a class="button button-primary" href="/" data-nav>Back to network</a>
   </main>
 `;
 
-/** @param {LineSummary[]} lines @param {boolean} loading @returns {string} */
-const renderLinePicker = (lines, loading) => `
-  <main class="line-picker">
-    <div class="brand">
-      <div class="brand-mark"><span></span><span></span><span></span></div>
-      <div><strong>RailGraph</strong><small>TRAIN GRAPH CREATOR</small></div>
-    </div>
-    <div class="line-picker-header">
-      <div class="eyebrow"><span class="eyebrow-line"></span> PROJECTS</div>
-      <h1>Choose a line</h1>
-    </div>
-    ${loading
-      ? '<div class="empty-state">Loading lines…</div>'
-      : lines.length === 0
-        ? '<div class="empty-state">No line files found in the lines directory.</div>'
-        : `<div class="line-grid">${lines.map(({ id, project }) => {
-          const distance = project.stations[project.stations.length - 1].distance;
-          const href = `/?line=${encodeURIComponent(id)}&view=infrastructure`;
-          return `
-            <article class="line-card">
-              <h2>${escapeHtml(project.name)}</h2>
-              <div class="line-meta">
-                <span>${project.stations.length} STATIONS</span>
-                <span>${formatNumber(distance)} KM</span>
-              </div>
-              <a class="button button-primary" href="${href}" data-nav>Open line</a>
-            </article>
-          `;
-        }).join('')}</div>`}
-  </main>
-`;
+/**
+ * @param {string} field
+ * @param {boolean} selected
+ * @returns {string}
+ */
+const selectedAttr = (field, selected) => (selected ? 'selected' : '');
 
-/** @param {Project} project @returns {string} */
-const renderInfrastructurePanel = (project) => {
-  const stats = calculateInfrastructureStats(project.stations);
-  const canDelete = project.stations.length > 2;
+/**
+ * @param {string[]} lines
+ * @returns {string}
+ */
+const renderLineBadges = (lines) => (
+  lines.length > 0
+    ? `<span class="line-badge-list">${lines.map((line) => `<span class="line-badge">${escapeHtml(line)}</span>`).join('')}</span>`
+    : '<span class="line-empty">—</span>'
+);
 
-  const rowsMarkup = project.stations.map((station, index) => {
-    const isFirst = index === 0;
-    const isLast = index === project.stations.length - 1;
-    const nextStation = project.stations[index + 1];
-    const sectionLength = isLast ? 0 : Math.max(0, nextStation.distance - station.distance);
-    const sectionName = isLast ? '' : `${station.name} — ${nextStation.name}`;
-    const sectionTracks = station.sectionTracks ?? 2;
-    return `
-      <div class="station-row" data-station-id="${escapeHtml(station.id)}">
-        <span class="order-number">${String(index + 1).padStart(2, '0')}</span>
+/**
+ * @param {Network} network
+ * @returns {string[]}
+ */
+const getExistingLineNumbers = (network) => (
+  [...new Set(network.stations.flatMap((station) => station.lines ?? []))]
+    .sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))
+);
+
+/**
+ * @param {string[]} existingLines
+ * @param {string[]} assignedLines
+ * @returns {string}
+ */
+const renderLinePickerOptions = (existingLines, assignedLines) => {
+  const assigned = new Set(assignedLines);
+  const available = existingLines.filter((line) => !assigned.has(line));
+  return [
+    '<option value="">＋ Add line…</option>',
+    ...available.map((line) => (
+      `<option value="${escapeHtml(line)}">Line ${escapeHtml(line)}</option>`
+    )),
+    '<option value="__new__">＋ New line…</option>',
+  ].join('');
+};
+
+/**
+ * @param {string[]} lines
+ * @param {string} removeAction
+ * @returns {string}
+ */
+const renderRemovableLineBadges = (lines, removeAction) => (
+  lines.length > 0
+    ? lines.map((line) => `
+      <span class="line-chip">
+        <span class="line-badge">${escapeHtml(line)}</span>
+        <button
+          type="button"
+          class="line-chip-remove"
+          data-action="${removeAction}"
+          data-line="${escapeHtml(line)}"
+          aria-label="Remove line ${escapeHtml(line)}"
+        >×</button>
+      </span>
+    `).join('')
+    : '<span class="line-empty">No lines</span>'
+);
+
+/**
+ * @param {Network} network
+ * @param {Station} station
+ * @param {number} trackCount
+ * @param {string[]} existingLines
+ * @returns {string}
+ */
+const renderStationRow = (network, station, trackCount, existingLines) => {
+  const stationById = new Map(network.stations.map((item) => [item.id, item]));
+  const stationLines = station.lines ?? [];
+  const connectedNames = network.sections
+    .flatMap((section) => {
+      if (section.fromStationId === station.id) return [section.toStationId];
+      if (section.toStationId === station.id) return [section.fromStationId];
+      return [];
+    })
+    .map((stationId) => stationById.get(stationId)?.name ?? stationId);
+  const connectionLabel = connectedNames.length > 0
+    ? [...new Set(connectedNames)].join(' · ')
+    : 'Not connected';
+  return `
+    <div class="station-row station-table-grid" data-station-id="${escapeHtml(station.id)}">
+      <div class="station-name-cell">
         <input
           class="station-name-input"
           data-station-field="name"
           value="${escapeHtml(station.name)}"
-          aria-label="Station ${index + 1} name"
+          aria-label="${escapeHtml(station.name)} name"
         />
-        <div class="field-with-unit">
-          ${isFirst
-            ? '<span class="field-unit">—</span>'
-            : `<input
-                class="inline-input"
-                data-station-field="distance"
-                type="number"
-                min="0"
-                step="0.1"
-                value="${station.distance}"
-                aria-label="${escapeHtml(station.name)} distance"
-              /><span class="field-unit">KM</span>`}
-        </div>
-        <div class="field-with-unit">
-          <input
-            class="inline-input tracks-input"
-            data-station-field="tracks"
-            type="number"
-            min="${MIN_TRACKS}"
-            max="${MAX_TRACKS}"
-            step="1"
-            value="${station.tracks}"
-            aria-label="${escapeHtml(station.name)} number of platforms"
-          />
-          <span class="field-unit">PLATFORMS</span>
-        </div>
-        <button
-          class="delete-button"
-          data-action="delete-station"
-          aria-label="Delete ${escapeHtml(station.name)}"
-          ${canDelete ? '' : 'disabled'}
-        >×</button>
       </div>
-      ${isLast ? '' : `
-        <div class="section-row" data-station-id="${escapeHtml(station.id)}">
-          <div class="section-details">
-            <span class="section-name">${escapeHtml(sectionName)}</span>
-            <div class="section-metrics">
-              <span class="section-metric">
-                <span class="metric-label">LENGTH</span>
-                <strong>${formatNumber(sectionLength)}</strong>
-                <span class="field-unit">KM</span>
-              </span>
-              <span class="section-metric">
-                <span class="metric-label">TRACKS</span>
-                <input
-                  class="inline-input tracks-input"
-                  data-station-field="sectionTracks"
-                  type="number"
-                  min="${MIN_TRACKS}"
-                  max="${MAX_TRACKS}"
-                  step="1"
-                  value="${sectionTracks}"
-                  aria-label="${escapeHtml(sectionName)} number of tracks"
-                />
-              </span>
-              <span class="section-metric">
-                <span class="metric-label">SPEED</span>
-                <input
-                  class="inline-input speed-input"
-                  data-station-field="speed"
-                  type="number"
-                  min="1"
-                  step="5"
-                  value="${station.speed}"
-                  aria-label="${escapeHtml(sectionName)} speed"
-                />
-                <span class="field-unit">KM/H</span>
-              </span>
-            </div>
+      <div class="station-lines-cell">
+        <div class="line-picker">
+          <div class="line-chip-list">
+            ${renderRemovableLineBadges(stationLines, 'remove-station-line')}
           </div>
+          <select
+            class="line-picker-select"
+            data-line-picker-station="${escapeHtml(station.id)}"
+            aria-label="Add line number to ${escapeHtml(station.name)}"
+          >
+            ${renderLinePickerOptions(existingLines, stationLines)}
+          </select>
         </div>
-      `}
+      </div>
+      <div class="field-with-unit">
+        <input
+          class="inline-input tracks-input"
+          data-station-field="tracks"
+          type="number"
+          min="${MIN_TRACKS}"
+          max="${MAX_TRACKS}"
+          step="1"
+          value="${station.tracks}"
+          aria-label="${escapeHtml(station.name)} track count"
+        />
+        <span class="field-unit">TRACKS</span>
+      </div>
+      <span class="station-connections" title="${escapeHtml(connectionLabel)}">${escapeHtml(connectionLabel)}</span>
+      <button
+        class="delete-button"
+        data-action="delete-station"
+        aria-label="Delete ${escapeHtml(station.name)}"
+        ${trackCount <= 1 ? 'disabled' : ''}
+      >×</button>
+    </div>
+  `;
+};
+
+/**
+ * @param {Network} network
+ * @param {import('./types.js').Section} section
+ * @returns {string}
+ */
+const renderSectionRow = (network, section) => {
+  const stationById = new Map(network.stations.map((station) => [station.id, station]));
+  const fromName = stationById.get(section.fromStationId)?.name ?? section.fromStationId;
+  const toName = stationById.get(section.toStationId)?.name ?? section.toStationId;
+  const label = `${fromName} — ${toName}`;
+  const sectionLines = section.lines ?? [];
+  return `
+    <div class="section-row section-table-grid" data-section-id="${escapeHtml(section.id)}">
+      <span class="section-name">${escapeHtml(fromName)} ↔ ${escapeHtml(toName)}</span>
+      <span class="section-lines">${renderLineBadges(sectionLines)}</span>
+      <span class="section-metric">
+        <input
+          class="inline-input"
+          data-section-field="distanceKm"
+          type="number"
+          min="0.1"
+          step="0.1"
+          value="${section.distanceKm}"
+          aria-label="${escapeHtml(label)} length in kilometres"
+        />
+        <span class="field-unit">KM</span>
+      </span>
+      <span class="section-metric">
+        <input
+          class="inline-input tracks-input"
+          data-section-field="tracks"
+          type="number"
+          min="${MIN_TRACKS}"
+          max="${MAX_TRACKS}"
+          step="1"
+          value="${section.tracks}"
+          aria-label="${escapeHtml(label)} track count"
+        />
+      </span>
+      <span class="section-metric">
+        <input
+          class="inline-input speed-input"
+          data-section-field="speedKmh"
+          type="number"
+          min="1"
+          step="5"
+          value="${section.speedKmh}"
+          aria-label="${escapeHtml(label)} speed"
+        />
+        <span class="field-unit">KM/H</span>
+      </span>
+      <button
+        class="delete-button"
+        data-action="delete-section"
+        aria-label="Delete section ${escapeHtml(label)}"
+      >×</button>
+    </div>
+  `;
+};
+
+/**
+ * @param {Network} network
+ * @returns {string}
+ */
+const renderInfrastructurePanel = (network) => {
+  const stats = calculateInfrastructureStats(network);
+  const existingLines = getExistingLineNumbers(network);
+  /** @type {Map<string, Station[]>} */
+  const stationsByLine = new Map();
+  for (const station of network.stations) {
+    const stationLines = station.lines ?? [];
+    const groupKeys = stationLines.length > 0 ? stationLines : [''];
+    for (const line of groupKeys) {
+      const members = stationsByLine.get(line) ?? [];
+      members.push(station);
+      stationsByLine.set(line, members);
+    }
+  }
+  const groupLines = [...stationsByLine.keys()].sort((left, right) => {
+    if (left === '') return 1;
+    if (right === '') return -1;
+    return left.localeCompare(right, undefined, { numeric: true });
+  });
+  const stationGroups = groupLines.map((line) => {
+    const members = stationsByLine.get(line) ?? [];
+    const rows = members.map((station) => (
+      renderStationRow(network, station, network.stations.length, existingLines)
+    )).join('');
+    const heading = line
+      ? `<span class="line-badge line-badge-large">${escapeHtml(line)}</span><span class="line-group-title">LINE</span>`
+      : '<span class="line-group-title">NO LINE</span>';
+    return `
+      <div class="station-line-group" data-line-group="${line ? escapeHtml(line) : '__unassigned'}">
+        <div class="line-group-header">
+          <span class="line-group-label">${heading}</span>
+          <span class="line-group-count">${members.length} STATION${members.length === 1 ? '' : 'S'}</span>
+        </div>
+        ${rows}
+      </div>
+    `;
+  }).join('');
+  /** @type {Map<string, import('./types.js').Section[]>} */
+  const sectionsByLine = new Map();
+  for (const section of network.sections) {
+    const sectionLines = section.lines ?? [];
+    const groupKeys = sectionLines.length > 0 ? sectionLines : [''];
+    for (const line of groupKeys) {
+      const members = sectionsByLine.get(line) ?? [];
+      members.push(section);
+      sectionsByLine.set(line, members);
+    }
+  }
+  const sectionGroupLines = [...sectionsByLine.keys()].sort((left, right) => {
+    if (left === '') return 1;
+    if (right === '') return -1;
+    return left.localeCompare(right, undefined, { numeric: true });
+  });
+  const sectionGroups = sectionGroupLines.map((line) => {
+    const members = sectionsByLine.get(line) ?? [];
+    const rows = members.map((section) => renderSectionRow(network, section)).join('');
+    const heading = line
+      ? `<span class="line-badge line-badge-large">${escapeHtml(line)}</span><span class="line-group-title">LINE</span>`
+      : '<span class="line-group-title">NO LINE</span>';
+    return `
+      <div class="section-line-group" data-line-group="${line ? escapeHtml(line) : '__unassigned'}">
+        <div class="line-group-header">
+          <span class="line-group-label">${heading}</span>
+          <span class="line-group-count">${members.length} SECTION${members.length === 1 ? '' : 'S'}</span>
+        </div>
+        ${rows}
+      </div>
     `;
   }).join('');
 
@@ -186,42 +333,299 @@ const renderInfrastructurePanel = (project) => {
     <section class="view-panel">
       <div class="section-intro">
         <div>
-          <h2>Line infrastructure</h2>
+          <div class="eyebrow"><span class="eyebrow-line"></span> NETWORK</div>
+          <h2>Network infrastructure</h2>
+          <p>Add stations, then connect them with sections.</p>
         </div>
         <div class="section-actions">
-          <button class="button button-secondary" data-action="add-station"><span>＋</span> Add station</button>
+          <button
+            class="button button-secondary"
+            data-action="open-section-dialog"
+            ${network.stations.length < 2 ? 'disabled' : ''}
+          ><span>⇄</span> Add section</button>
+          <button class="button button-primary" data-action="add-station"><span>＋</span> Add station</button>
         </div>
       </div>
       <div class="stats-row">
+        <div class="stat-card">
+          <span class="stat-label">STATIONS</span>
+          <span class="stat-value">${network.stations.length}</span>
+        </div>
         <div class="stat-card">
           <span class="stat-label">TOTAL DISTANCE</span>
           <span class="stat-value">${formatNumber(stats.totalDistance)} <small class="field-unit">KM</small></span>
         </div>
         <div class="stat-card">
           <span class="stat-label">SECTIONS</span>
-          <span class="stat-value">${stats.sectionCount} <small class="field-unit">SECTIONS</small></span>
+          <span class="stat-value">${stats.sectionCount}</span>
         </div>
         <div class="stat-card">
-          <span class="stat-label">HIGHEST LINE SPEED</span>
+          <span class="stat-label">HIGHEST SPEED</span>
           <span class="stat-value stat-accent">${stats.maxSpeed} <small class="field-unit">KM/H</small></span>
         </div>
       </div>
-      <div class="table-card infrastructure-card">
-        <div class="table-header infrastructure-grid">
-          <span>ORDER</span><span>ROUTE</span><span>KM FROM ORIGIN</span><span>PLATFORMS</span><span></span>
+      <div class="infrastructure-stack">
+        <div class="table-card infrastructure-card">
+          <div class="table-header station-table-grid">
+            <span>STATION</span><span>LINES</span><span>TRACKS</span><span>CONNECTED TO</span><span></span>
+          </div>
+          <div>${stationGroups || '<div class="table-empty">No stations yet.</div>'}</div>
         </div>
-        <div>${rowsMarkup}</div>
+        <div class="table-card infrastructure-card">
+          <div class="table-header section-table-grid">
+            <span>SECTION</span><span>LINES</span><span>LENGTH</span><span>TRACKS</span><span>SPEED</span><span></span>
+          </div>
+          <div>${sectionGroups || '<div class="table-empty">No sections yet. Add a station and connect it to an existing station.</div>'}</div>
+        </div>
       </div>
     </section>
   `;
 };
 
-/** @param {Project} project @param {string | null} selectedTrainGroupId @returns {string} */
-const renderTimetablePanel = (project, selectedTrainGroupId) => {
-  const trainCards = [...project.trainGroups].sort((left, right) => (
+/**
+ * @param {Network} network
+ * @param {WorkspaceViewState} state
+ * @returns {string}
+ */
+const renderStationDialog = (network, state) => {
+  const { stationDialogStep: step, stationDialogDraft: draft, stationDialogError: error } = state;
+
+  if (step === 'connect') {
+    if (!draft) return '';
+    const stationOptions = [...network.stations]
+      .sort((left, right) => left.name.localeCompare(right.name))
+      .map((station) => `
+        <option value="${escapeHtml(station.id)}">${escapeHtml(station.name)}</option>
+      `).join('');
+    return `
+      <div class="group-dialog-backdrop">
+        <section class="group-dialog" role="dialog" aria-modal="true" aria-labelledby="connect-station-title">
+          <div class="group-dialog-header">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-line"></span> STEP 2 OF 2</div>
+              <h2 id="connect-station-title">Connect ${escapeHtml(draft.name)}</h2>
+            </div>
+            <button class="group-dialog-close" type="button" data-action="close-station-dialog" aria-label="Close dialog">×</button>
+          </div>
+          <form data-form="station-connect">
+            <div class="station-draft-summary">
+              <span class="summary-label">NEW STATION</span>
+              <strong>${escapeHtml(draft.name)}</strong>
+              <span class="summary-label">${draft.tracks} TRACKS</span>
+              ${draft.lines && draft.lines.length > 0
+                ? `<span class="summary-label">LINES ${escapeHtml(draft.lines.join(', '))}</span>`
+                : ''}
+            </div>
+            ${network.stations.length === 0
+              ? '<div class="empty-state">Add an existing station before connecting a new one.</div>'
+              : `
+                <label class="group-dialog-field">
+                  <span>CONNECT TO EXISTING STATION</span>
+                  <select name="stationId" required>${stationOptions}</select>
+                </label>
+                <div class="group-dialog-options">
+                  <label class="group-dialog-field">
+                    <span>SECTION LENGTH</span>
+                    <div class="group-dialog-number">
+                      <input name="distanceKm" type="number" min="0.1" step="0.1" value="${DEFAULT_SECTION_DISTANCE_KM}" required />
+                      <span>km</span>
+                    </div>
+                  </label>
+                  <label class="group-dialog-field">
+                    <span>SECTION SPEED</span>
+                    <div class="group-dialog-number">
+                      <input name="speedKmh" type="number" min="1" step="1" value="${DEFAULT_SECTION_SPEED_KMH}" required />
+                      <span>km/h</span>
+                    </div>
+                  </label>
+                  <label class="group-dialog-field">
+                    <span>SECTION TRACKS</span>
+                    <input name="sectionTracks" type="number" min="${MIN_TRACKS}" max="${MAX_TRACKS}" step="1" value="${DEFAULT_SECTION_TRACKS}" required />
+                  </label>
+                </div>
+                <p class="group-dialog-help">
+                  This creates a section between the new station and the selected existing station.
+                </p>
+              `}
+            ${error ? `<p class="group-dialog-error" role="alert">${escapeHtml(error)}</p>` : ''}
+            <div class="group-dialog-actions">
+              <button class="button button-secondary" type="button" data-action="station-dialog-back">Back</button>
+              <button class="button button-secondary" type="button" data-action="close-station-dialog">Cancel</button>
+              ${network.stations.length === 0
+                ? ''
+                : '<button class="button button-primary" type="submit">Add station</button>'}
+            </div>
+          </form>
+        </section>
+      </div>
+    `;
+  }
+
+  const currentDraft = draft ?? { name: '', tracks: DEFAULT_STATION_TRACKS, lines: [] };
+  const draftLines = currentDraft.lines ?? [];
+  const existingLines = getExistingLineNumbers(network);
+  return `
+    <div class="group-dialog-backdrop">
+      <section class="group-dialog" role="dialog" aria-modal="true" aria-labelledby="add-station-title">
+        <div class="group-dialog-header">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> STEP 1 OF 2</div>
+            <h2 id="add-station-title">Add station</h2>
+          </div>
+          <button class="group-dialog-close" type="button" data-action="close-station-dialog" aria-label="Close dialog">×</button>
+        </div>
+        <form data-form="station-step-1">
+          <label class="group-dialog-field">
+            <span>STATION NAME</span>
+            <input id="station-name" name="name" placeholder="Kőbánya-Kispest" required maxlength="100" value="${escapeHtml(currentDraft.name)}" />
+          </label>
+          <div class="group-dialog-options">
+            <label class="group-dialog-field">
+              <span>NUMBER OF TRACKS</span>
+              <input name="tracks" type="number" min="${MIN_TRACKS}" max="${MAX_TRACKS}" step="1" value="${currentDraft.tracks}" required />
+            </label>
+            <div class="group-dialog-field">
+              <span>LINE NUMBERS (OPTIONAL)</span>
+              <div class="line-picker line-picker-dialog">
+                <div class="line-chip-list">
+                  ${renderRemovableLineBadges(draftLines, 'remove-dialog-line')}
+                </div>
+                <select data-line-picker-dialog aria-label="Add line number to new station">
+                  ${renderLinePickerOptions(existingLines, draftLines)}
+                </select>
+              </div>
+            </div>
+          </div>
+          <p class="group-dialog-help">
+            First add the station details, then connect it to an existing station with a new section. Select existing lines or create a new line number.
+          </p>
+          ${error ? `<p class="group-dialog-error" role="alert">${escapeHtml(error)}</p>` : ''}
+          <div class="group-dialog-actions">
+            <button class="button button-secondary" type="button" data-action="close-station-dialog">Cancel</button>
+            <button class="button button-primary" type="submit">Continue to connection</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  `;
+};
+
+/**
+ * @param {Network} network
+ * @param {string} error
+ * @returns {string}
+ */
+const renderSectionDialog = (network, error) => {
+  const stations = [...network.stations].sort((left, right) => left.name.localeCompare(right.name));
+  /** @param {string} selectedId @returns {string} */
+  const options = (selectedId) => stations.map((station) => `
+    <option value="${escapeHtml(station.id)}" ${selectedAttr('', station.id === selectedId)}>
+      ${escapeHtml(station.name)}
+    </option>
+  `).join('');
+  const defaultFrom = stations[0]?.id ?? '';
+  const defaultTo = stations[1]?.id ?? '';
+  return `
+    <div class="group-dialog-backdrop">
+      <section class="group-dialog" role="dialog" aria-modal="true" aria-labelledby="section-dialog-title">
+        <div class="group-dialog-header">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> NEW SECTION</div>
+            <h2 id="section-dialog-title">Connect stations</h2>
+          </div>
+          <button class="group-dialog-close" type="button" data-action="close-section-dialog" aria-label="Close dialog">×</button>
+        </div>
+        <form data-form="section-dialog">
+          <div class="group-dialog-options">
+            <label class="group-dialog-field">
+              <span>FROM STATION</span>
+              <select id="section-from" name="fromStationId" required>${options(defaultFrom)}</select>
+            </label>
+            <label class="group-dialog-field">
+              <span>TO STATION</span>
+              <select name="toStationId" required>${options(defaultTo)}</select>
+            </label>
+          </div>
+          <div class="group-dialog-options">
+            <label class="group-dialog-field">
+              <span>SECTION LENGTH</span>
+              <div class="group-dialog-number">
+                <input name="distanceKm" type="number" min="0.1" step="0.1" value="${DEFAULT_SECTION_DISTANCE_KM}" required />
+                <span>km</span>
+              </div>
+            </label>
+            <label class="group-dialog-field">
+              <span>SECTION SPEED</span>
+              <div class="group-dialog-number">
+                <input name="speedKmh" type="number" min="1" step="1" value="${DEFAULT_SECTION_SPEED_KMH}" required />
+                <span>km/h</span>
+              </div>
+            </label>
+            <label class="group-dialog-field">
+              <span>SECTION TRACKS</span>
+              <input name="tracks" type="number" min="${MIN_TRACKS}" max="${MAX_TRACKS}" step="1" value="${DEFAULT_SECTION_TRACKS}" required />
+            </label>
+          </div>
+          <p class="group-dialog-help">Adds a bidirectional section between two existing stations. It inherits any line numbers shared by both stations.</p>
+          ${error ? `<p class="group-dialog-error" role="alert">${escapeHtml(error)}</p>` : ''}
+          <div class="group-dialog-actions">
+            <button class="button button-secondary" type="button" data-action="close-section-dialog">Cancel</button>
+            <button class="button button-primary" type="submit">Add section</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  `;
+};
+
+/**
+ * @param {RouteContinuation[]} items
+ * @param {'before' | 'after'} end
+ * @param {(stationId: string) => string} stationName
+ * @param {string} action
+ * @returns {string}
+ */
+const renderContinuationButtons = (items, end, stationName, action) => (items.length === 0
+  ? '<span class="continuation-empty">No connected section</span>'
+  : items.map((continuation, index) => {
+    const addedStationId = end === 'before'
+      ? continuation.startStationId
+      : continuation.endStationId;
+    const anchorStationId = end === 'before'
+      ? continuation.endStationId
+      : continuation.startStationId;
+    const addedName = stationName(addedStationId);
+    const anchorName = stationName(anchorStationId);
+    const title = end === 'before'
+      ? `Add ${addedName} before ${anchorName}`
+      : `Add ${addedName} after ${anchorName}`;
+    return `
+      <button
+        class="continuation-chip"
+        type="button"
+        data-action="${action}"
+        data-end="${end}"
+        data-continuation-index="${index}"
+        title="${escapeHtml(title)}"
+      >
+        <span class="continuation-add">＋</span>
+        <span>${escapeHtml(addedName)}</span>
+      </button>
+    `;
+  }).join(''));
+
+/**
+ * @param {Network} network
+ * @param {string | null} selectedTrainGroupId
+ * @returns {string}
+ */
+const renderTimetablePanel = (network, selectedTrainGroupId) => {
+  const trainGroups = [...network.trainGroups].sort((left, right) => (
     left.id.localeCompare(right.id, undefined, { numeric: true })
-  )).map((train) => {
-    const route = getTrainRoute(project.stations, train);
+  ));
+
+  const trainCards = trainGroups.map((train) => {
+    const route = getTrainRouteStations(network, train);
     const departure = train.timetable[0].arrival;
     const arrival = train.timetable[train.timetable.length - 1].arrival;
     const lastDeparture = formatTime(
@@ -242,27 +646,28 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
     `;
   }).join('');
 
-  const activeTrain = project.trainGroups.find((train) => train.id === selectedTrainGroupId);
+  const activeTrain = trainGroups.find((train) => train.id === selectedTrainGroupId);
 
   const editorMarkup = !activeTrain
-    ? '<div class="empty-state">No train groups scheduled on this line.</div>'
+    ? '<div class="empty-state">Add a train group to build a timetable.</div>'
     : (() => {
-      const rows = projectTimetableRows(project.stations, activeTrain);
+      const rows = projectTimetableRows(network, activeTrain);
       const summary = calculateTimetableSummary(rows);
-      const directedStations = getTrainStations(project.stations, activeTrain.direction);
-      const originIndex = directedStations.findIndex((station) => station.id === activeTrain.originStationId);
-      const terminusIndex = directedStations.findIndex((station) => station.id === activeTrain.terminusStationId);
-      const originOptions = directedStations.slice(0, terminusIndex).map((station) => `
-        <option value="${escapeHtml(station.id)}" ${station.id === activeTrain.originStationId ? 'selected' : ''}>
+      const routeStations = getTrainRouteStations(network, activeTrain);
+      const originIndex = routeStations.findIndex((station) => station.id === activeTrain.route[0]?.fromStationId);
+      const terminusIndex = routeStations.findIndex((station) => (
+        station.id === activeTrain.route[activeTrain.route.length - 1]?.toStationId
+      ));
+      const originOptions = routeStations.slice(0, terminusIndex).map((station) => `
+        <option value="${escapeHtml(station.id)}" ${station.id === routeStations[originIndex]?.id ? 'selected' : ''}>
           ${escapeHtml(station.name)}
         </option>
       `).join('');
-      const terminusOptions = directedStations.slice(originIndex + 1).map((station) => `
-        <option value="${escapeHtml(station.id)}" ${station.id === activeTrain.terminusStationId ? 'selected' : ''}>
+      const terminusOptions = routeStations.slice(originIndex + 1).map((station) => `
+        <option value="${escapeHtml(station.id)}" ${station.id === routeStations[terminusIndex]?.id ? 'selected' : ''}>
           ${escapeHtml(station.name)}
         </option>
       `).join('');
-
       const timetableRowsMarkup = rows.map(({
         station,
         row,
@@ -273,14 +678,20 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
         const next = rows[index + 1];
         const stops = row.stops !== false;
         const stationMarkup = `
-          <div class="timetable-row" data-row-index="${index}" data-station-id="${escapeHtml(station.id)}">
+          <div class="timetable-row${stops ? '' : ' no-stop'}" data-row-index="${index}" data-station-id="${escapeHtml(station.id)}">
             <div class="station-name">${escapeHtml(station.name)}</div>
             <div class="time-stack">
-              <span class="time-cell"><strong>${isFirst ? '—' : row.arrival}</strong></span>
-              <span class="time-cell"><strong class="${isFirst ? 'teal' : ''}">${isLast ? '—' : departure}</strong></span>
+              ${stops
+                ? `
+                  <span class="time-cell"><strong>${isFirst ? '—' : row.arrival}</strong></span>
+                  <span class="time-cell"><strong class="${isFirst ? 'teal' : ''}">${isLast ? '—' : departure}</strong></span>
+                `
+                : `
+                  <span class="time-cell time-cell-single"><strong class="${isFirst ? 'teal' : ''}">${isFirst ? departure : row.arrival}</strong></span>
+                `}
             </div>
             <div class="field-with-unit dwell-field">
-              ${isFirst || isLast
+              ${isFirst || isLast || !stops
                 ? '<span class="field-unit">—</span>'
                 : `<input
                     class="time-field"
@@ -308,7 +719,7 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
           ? `
             <div class="timetable-segment-row" data-row-index="${index + 1}" data-station-id="${escapeHtml(next.station.id)}">
               <div class="field-with-unit segment-running">
-                <span class="run-value" title="Calculated running time including section stops">${next.calculatedRun}</span><span class="field-unit">min</span><span class="run-actual">(${formatSeconds(next.calculatedRunSeconds)})</span>
+                <span class="run-value" title="Calculated running time including section stops">${formatSeconds(next.calculatedRunSeconds)}</span>
               </div>
               <div class="field-with-unit segment-reserve">
                 <input
@@ -462,14 +873,80 @@ const renderTimetablePanel = (project, selectedTrainGroupId) => {
         </div>
         <button class="button button-primary" data-action="add-train"><span>＋</span> Add train group</button>
       </div>
-      ${project.trainGroups.length > 0 ? `<div class="train-list">${trainCards}</div>` : ''}
+      ${trainGroups.length > 0 ? `<div class="train-list">${trainCards}</div>` : ''}
       ${editorMarkup}
     </section>
   `;
 };
 
-/** @param {{ groupDialogError: string }} state @returns {string} */
+/** @param {WorkspaceViewState} state @returns {string} */
 const renderTrainGroupDialog = (state) => {
+  const { network } = state;
+  const draftRoute = state.groupDialogRoute ?? [];
+  const geometry = draftRoute.length > 0 ? getPathGeometry(network, draftRoute) : null;
+  const draftStations = geometry?.stations ?? [];
+  const continuations = draftRoute.length > 0
+    ? getRouteContinuations(network, draftRoute)
+    : { before: [], after: [] };
+  const stationById = new Map(network.stations.map((station) => [station.id, station]));
+  /** @param {string} stationId @returns {string} */
+  const stationName = (stationId) => stationById.get(stationId)?.name ?? stationId;
+  const sortedStations = [...network.stations].sort((left, right) => (
+    left.name.localeCompare(right.name)
+  ));
+  const originStationId = draftStations[0]?.id ?? '';
+  const terminusStationId = draftStations[draftStations.length - 1]?.id ?? '';
+  /** @param {string} selectedId @returns {string} */
+  const stationOptions = (selectedId) => `
+    <option value="">Select station</option>
+    ${sortedStations.map((station) => `
+      <option value="${escapeHtml(station.id)}" ${station.id === selectedId ? 'selected' : ''}>
+        ${escapeHtml(station.name)}
+      </option>
+    `).join('')}
+  `;
+
+  const routeMarkup = `
+    <div class="route-draft">
+      <div class="route-draft-head">
+        <span class="group-settings-heading">ROUTE</span>
+        <span class="route-composer-route">${draftStations.length >= 2 ? `${draftStations.length} STATIONS` : 'NO ROUTE'}</span>
+      </div>
+      <div class="route-draft-selects">
+        <label class="group-dialog-field">
+          <span>ORIGIN</span>
+          <select data-route-draft-field="originStationId" aria-label="Train origin">
+            ${stationOptions(originStationId)}
+          </select>
+        </label>
+        <label class="group-dialog-field">
+          <span>TERMINUS</span>
+          <select data-route-draft-field="terminusStationId" aria-label="Train terminus">
+            ${stationOptions(terminusStationId)}
+          </select>
+        </label>
+      </div>
+      ${draftStations.length >= 2
+        ? `
+          <div class="route-stop-list">
+            ${draftStations.map((station, index) => `${index > 0 ? '<span class="route-stop-arrow">→</span>' : ''}<span class="route-stop">${escapeHtml(station.name)}</span>`).join('')}
+          </div>
+          <div class="route-continuations">
+            <div class="route-continuation-group">
+              <span class="continuation-label">BEFORE ${escapeHtml(draftStations[0].name)}</span>
+              <div class="continuation-list">${renderContinuationButtons(continuations.before, 'before', stationName, 'extend-group-route')}</div>
+            </div>
+            <div class="route-continuation-group">
+              <span class="continuation-label">AFTER ${escapeHtml(draftStations[draftStations.length - 1].name)}</span>
+              <div class="continuation-list">${renderContinuationButtons(continuations.after, 'after', stationName, 'extend-group-route')}</div>
+            </div>
+          </div>
+        `
+        : '<p class="group-dialog-error" role="alert">Choose two connected stations.</p>'}
+      <p class="group-dialog-help">Choose an origin and terminus to trace a path through the network, then extend the route along connected sections.</p>
+    </div>
+  `;
+
   return `
     <div class="group-dialog-backdrop">
       <section class="group-dialog" role="dialog" aria-modal="true" aria-labelledby="group-dialog-title">
@@ -485,6 +962,7 @@ const renderTrainGroupDialog = (state) => {
             <span>TRAIN CODE OR NAME</span>
             <input id="group-name" name="name" placeholder="Z72E" required maxlength="100" />
           </label>
+          ${routeMarkup}
           <div class="group-dialog-options">
             <label class="group-dialog-field">
               <span>FIRST DEPARTURE</span>
@@ -515,45 +993,127 @@ const renderTrainGroupDialog = (state) => {
   `;
 };
 
-/** @param {Project} project @returns {string} */
-const renderGraphPanel = (project) => {
+/**
+ * @param {Network} network
+ * @param {string | null} selectedTrainGroupId
+ * @returns {string}
+ */
+const renderGraphPanel = (network, selectedTrainGroupId) => {
+  const trainGroups = [...network.trainGroups].sort((left, right) => (
+    left.id.localeCompare(right.id, undefined, { numeric: true })
+  ));
+  if (trainGroups.length === 0) {
+    return `
+      <section class="view-panel">
+        <div class="section-intro graph-intro">
+          <div>
+            <h2>Train graph</h2>
+          </div>
+        </div>
+        <div class="empty-state">Add at least one train group to render the time–distance graph.</div>
+      </section>
+    `;
+  }
+  const activeGroup = trainGroups.find((group) => group.id === selectedTrainGroupId) ?? trainGroups[0];
+  const route = getTrainRouteStations(network, activeGroup);
+  const groupOptions = trainGroups.map((group) => {
+    const groupRoute = getTrainRouteStations(network, group);
+    const label = `${group.name}: ${groupRoute[0].name} → ${groupRoute[groupRoute.length - 1].name}`;
+    return `
+      <option value="${escapeHtml(group.id)}" ${group.id === activeGroup.id ? 'selected' : ''}>
+        ${escapeHtml(label)}
+      </option>
+    `;
+  }).join('');
+
   const legendMarkup = `
     <span class="legend-stations"><span class="legend-dot"></span>Stations</span>
+    <span class="legend-stations"><span class="legend-ring"></span>Continues outside route</span>
   `;
-
-  const hasTrains = project.trainGroups.length > 0;
 
   return `
     <section class="view-panel">
       <div class="section-intro graph-intro">
         <div>
-          <h2>Train graph</h2>
+          <h2>Train graph · ${escapeHtml(route[0].name)} → ${escapeHtml(route[route.length - 1].name)}</h2>
         </div>
         <div class="graph-actions">
+          <label class="train-route-field graph-route-field">
+            <span>REFERENCE ROUTE</span>
+            <select data-graph-field="trainGroupId" aria-label="Reference train group">
+              ${groupOptions}
+            </select>
+          </label>
           <div class="legend">${legendMarkup}</div>
-          ${hasTrains ? '<button class="button button-secondary" data-action="download-svg"><span>↓</span> Download SVG</button>' : ''}
+          <button class="button button-secondary" data-action="download-svg"><span>↓</span> Download SVG</button>
         </div>
       </div>
-      ${hasTrains
-        ? `
-          <div class="graph-card">
-            <div class="chart-wrap">
-              <svg id="train-chart" role="img" aria-label="Train time-distance graph"></svg>
-            </div>
+      <div class="graph-card">
+        <div class="chart-wrap">
+          <svg id="train-chart" role="img" aria-label="Train time-distance graph"></svg>
+        </div>
+      </div>
+    </section>
+  `;
+};
+
+/**
+ * @param {Network} network
+ * @returns {string}
+ */
+const renderMapPanel = (network) => {
+  const lines = getNetworkLines(network);
+  if (network.stations.length === 0) {
+    return `
+      <section class="view-panel">
+        <div class="section-intro graph-intro">
+          <div>
+            <h2>Network map</h2>
           </div>
-        `
-        : '<div class="empty-state">Add at least one train group to render the time–distance graph.</div>'}
+        </div>
+        <div class="empty-state">Add stations to render the network map.</div>
+      </section>
+    `;
+  }
+  const legendMarkup = lines.map(({ label, color }) => `
+    <span class="legend-stations">
+      <span class="map-legend-swatch" style="background:${color}"></span>Line ${escapeHtml(label)}
+    </span>
+  `).join('');
+
+  return `
+    <section class="view-panel">
+      <div class="section-intro graph-intro">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line"></span> MAP</div>
+          <h2>Network map</h2>
+          <p>${network.stations.length} stations · ${network.sections.length} sections</p>
+        </div>
+        ${legendMarkup ? `<div class="legend">${legendMarkup}</div>` : ''}
+      </div>
+      <div class="graph-card map-card">
+        <div class="map-wrap">
+          <svg id="network-map" role="img" aria-label="Network map"></svg>
+        </div>
+      </div>
     </section>
   `;
 };
 
 /** @param {WorkspaceViewState} state @returns {string} */
 const renderWorkspace = (state) => {
-  const { lineId, view, project, selectedTrainGroupId, saveStatus, saveError, toast } = state;
-  const totalDistance = project.stations[project.stations.length - 1].distance;
+  const {
+    view,
+    network,
+    selectedTrainGroupId,
+    saveStatus,
+    saveError,
+    toast,
+  } = state;
+  const stats = calculateInfrastructureStats(network);
 
   const navMarkup = WORKSPACE_VIEWS.map((item) => {
-    const href = `/?line=${encodeURIComponent(lineId)}&view=${item.id}`;
+    const href = `/?view=${item.id}`;
     return `
       <a
         class="nav-item${item.id === view ? ' active' : ''}"
@@ -568,16 +1128,18 @@ const renderWorkspace = (state) => {
   }).join('');
 
   const panelMarkup = view === 'infrastructure'
-    ? renderInfrastructurePanel(project)
+    ? renderInfrastructurePanel(network)
     : view === 'timetable'
-      ? renderTimetablePanel(project, selectedTrainGroupId)
-      : renderGraphPanel(project);
+      ? renderTimetablePanel(network, selectedTrainGroupId)
+      : view === 'graph'
+        ? renderGraphPanel(network, selectedTrainGroupId)
+        : renderMapPanel(network);
 
   return `
     <div class="app-shell${view === 'graph' ? ' graph-view' : ''}">
       <aside class="sidebar">
         <div class="brand">
-          <a class="brand-mark" href="/" aria-label="Go to projects" title="Projects" data-nav>
+          <a class="brand-mark" href="/" aria-label="Go to network" title="Network" data-nav>
             <span></span><span></span><span></span>
           </a>
         </div>
@@ -586,10 +1148,8 @@ const renderWorkspace = (state) => {
       <main class="main-content">
         <header class="topbar">
           <div class="breadcrumb">
-            <a href="/" data-nav>Projects</a>
-            <b>/</b>
-            <strong>${escapeHtml(project.name)}</strong>
-            <span class="topbar-meta">${project.stations.length} stations · ${formatNumber(totalDistance)} km</span>
+            <strong>${escapeHtml(network.name)}</strong>
+            <span class="topbar-meta">${network.stations.length} stations · ${network.sections.length} sections · ${formatNumber(stats.totalDistance)} km</span>
           </div>
           <div class="topbar-actions">
             <span class="saved-state${saveError ? ' is-error' : ''}">
@@ -603,6 +1163,8 @@ const renderWorkspace = (state) => {
       ${toast
         ? `<div class="toast is-error" role="status">${escapeHtml(toast.message)}</div>`
         : ''}
+      ${state.stationDialogOpen ? renderStationDialog(network, state) : ''}
+      ${state.sectionDialogOpen ? renderSectionDialog(network, state.sectionDialogError) : ''}
       ${state.groupDialogOpen ? renderTrainGroupDialog(state) : ''}
     </div>
   `;
@@ -611,8 +1173,8 @@ const renderWorkspace = (state) => {
 /** @param {AppState} state @returns {string} */
 export const renderApp = (state) => {
   if (state.page === 'error') return renderErrorView(state.error);
-  if (state.page === 'picker') return renderLinePicker(state.lines, state.loading);
-  const { project } = state;
-  if (state.loading || !project) return '<main class="line-picker"><div class="empty-state">Loading line…</div></main>';
-  return renderWorkspace({ ...state, project });
+  if (state.loading || !state.network) {
+    return '<main class="loading-view"><div class="empty-state">Loading network…</div></main>';
+  }
+  return renderWorkspace({ ...state, network: state.network });
 };

@@ -24,7 +24,7 @@ const getBaseKey = (node) => {
     .filter((token) => token && !STATE_CLASSES.has(token))
     .join('.');
 
-  for (const attribute of ['data-station-id', 'data-train-id', 'data-row-index']) {
+  for (const attribute of ['data-line-group', 'data-station-id', 'data-section-id', 'data-train-id', 'data-row-index']) {
     if (element.hasAttribute(attribute)) {
       return `${tag}.${classes}[${attribute}="${element.getAttribute(attribute)}"]`;
     }
