@@ -989,6 +989,63 @@ const retainTrainGroupsAfterSectionRemoval = (network, removedSectionIds) => {
 };
 
 /**
+ * Remove a line from the network. Stations assigned only to this line are
+ * removed together with their attached sections; stations shared with other
+ * lines keep their other lines. Train routes are shortened to their longest
+ * remaining connected part; trains with no route left are removed.
+ * @param {Network} network
+ * @param {string} line
+ * @returns {Network}
+ */
+export const deleteLine = (network, line) => {
+  if (!isNonEmptyString(line)) return network;
+  const normalizedLine = normalizeLineNumbers([line])[0];
+  if (!normalizedLine) return network;
+  const hasLine = network.stations.some((station) => (
+    normalizeLineNumbers(station.lines ?? []).includes(normalizedLine)
+  ));
+  if (!hasLine) return network;
+
+  const removedStationIds = new Set();
+  /** @type {Station[]} */
+  const nextStations = [];
+  for (const station of network.stations) {
+    const lines = normalizeLineNumbers(station.lines ?? []);
+    if (!lines.includes(normalizedLine)) {
+      nextStations.push(station);
+      continue;
+    }
+    const remainingLines = lines.filter((item) => item !== normalizedLine);
+    if (remainingLines.length === 0) {
+      removedStationIds.add(station.id);
+      continue;
+    }
+    nextStations.push({ ...station, lines: remainingLines });
+  }
+
+  const removedSectionIds = new Set(
+    network.sections
+      .filter((section) => (
+        removedStationIds.has(section.fromStationId)
+        || removedStationIds.has(section.toStationId)
+      ))
+      .map((section) => section.id),
+  );
+  const nextSections = syncSectionLines(
+    nextStations,
+    network.sections.filter((section) => !removedSectionIds.has(section.id)),
+  );
+  return {
+    ...network,
+    stations: nextStations,
+    sections: nextSections,
+    trainGroups: removedSectionIds.size > 0
+      ? retainTrainGroupsAfterSectionRemoval(network, removedSectionIds)
+      : network.trainGroups,
+  };
+};
+
+/**
  * Remove a station and every section attached to it. Train routes are shortened
  * to their longest remaining connected part; trains with no route left are
  * removed.

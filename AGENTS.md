@@ -41,7 +41,7 @@
 
 - Routing/geometry: `getPathGeometry`, `getRouteGeometry`, `getRouteContinuations`, `findRouteBetweenStations`, `trimRoute`, `reversePath`, `getTrainRouteStations`, `getRouteTrainGroups`.
 - Running time/timetable: `recalculateTimetable`, `recalculateTrainTimetable` (single source of truth), `createEstimatedTimetable`, `projectTimetableRows`, `projectServiceOnRoute`, `expandTrainGroups`, `calculateTimetableSummary`.
-- Infrastructure mutations: `addStation`, `addSection`, `addStationWithSection`, `deleteStation`, `deleteSection`, `updateStation`, `updateSection`, `calculateInfrastructureStats`.
+- Infrastructure mutations: `addStation`, `addSection`, `addStationWithSection`, `deleteLine`, `deleteStation`, `deleteSection`, `updateStation`, `updateSection`, `calculateInfrastructureStats`.
 - Train mutations: `addTrainGroup`, `updateTrainGroup`, `deleteTrainGroup`, `setTrainRoute`, `updateTrainRoute`, `reverseTrain`, `updateTrainDeparture`, `updateTimetableRow`.
 
 ## Data Model

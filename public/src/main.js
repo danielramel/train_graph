@@ -10,6 +10,7 @@ import {
   addStation,
   addStationWithSection,
   addTrainGroup,
+  deleteLine,
   deleteSection,
   deleteStation,
   deleteTrainGroup,
@@ -789,6 +790,12 @@ const createApp = (root) => {
           };
         });
         return;
+      case 'delete-line': {
+        if (!dialog.targetId) return;
+        const line = dialog.targetId;
+        updateNetwork((latestNetwork) => deleteLine(latestNetwork, line));
+        return;
+      }
       case 'delete-station': {
         if (!dialog.targetId) return;
         const stationId = dialog.targetId;
@@ -966,6 +973,58 @@ const createApp = (root) => {
           },
           stationDialogError: '',
         };
+      });
+      return;
+    }
+
+    if (action === 'delete-line') {
+      const line = actionEl.dataset.line;
+      if (!line) return;
+      const removedStationIds = new Set();
+      let sharedStationCount = 0;
+      for (const station of network.stations) {
+        const lines = station.lines ?? [];
+        if (!lines.includes(line)) continue;
+        if (lines.length <= 1) removedStationIds.add(station.id);
+        else sharedStationCount += 1;
+      }
+      const removedSectionIds = new Set(
+        network.sections
+          .filter((section) => (
+            removedStationIds.has(section.fromStationId)
+            || removedStationIds.has(section.toStationId)
+          ))
+          .map((section) => section.id),
+      );
+      if (removedStationIds.size === 0 && sharedStationCount === 0
+        && removedSectionIds.size === 0) return;
+      const affectedGroups = network.trainGroups.filter((group) => (
+        group.route.some((leg) => removedSectionIds.has(leg.sectionId))
+      )).length;
+      const actions = [];
+      if (removedStationIds.size > 0) {
+        actions.push(`remove ${removedStationIds.size} station(s) used only on this line`);
+      }
+      if (sharedStationCount > 0) {
+        actions.push(`remove line ${line} from ${sharedStationCount} shared station(s)`);
+      }
+      if (removedSectionIds.size > 0) {
+        actions.push(`remove ${removedSectionIds.size} connected section(s)`);
+      }
+      const summary = actions.length > 1
+        ? `${actions.slice(0, -1).join(', ')} and ${actions[actions.length - 1]}`
+        : actions[0];
+      const trainDetail = affectedGroups > 0
+        ? ` ${affectedGroups} train group(s) using removed sections will have their routes shortened, or be removed if no route remains.`
+        : '';
+      openAppDialog({
+        kind: 'confirm',
+        action: 'delete-line',
+        targetId: line,
+        title: `Delete line ${line}?`,
+        message: `Delete line ${line}? This will ${summary}.${trainDetail}`,
+        confirmLabel: `Delete line ${line}`,
+        danger: true,
       });
       return;
     }

@@ -5,6 +5,7 @@ import {
   addStation,
   addStationWithSection,
   addTrainGroup,
+  deleteLine,
   deleteSection,
   deleteStation,
   deleteTrainGroup,
@@ -95,6 +96,41 @@ test('updateSection only recalculates timetables when distance or speed changes'
   const before = network.trainGroups[0].timetable[2].arrival;
   const after = faster.trainGroups[0].timetable[2].arrival;
   assert.notEqual(after, before);
+});
+
+test('deleteLine removes exclusive stations and keeps shared stations on other lines', () => {
+  let network = buildFixtureNetwork();
+  network = updateStation(network, 'b', { lines: ['1', '2'] });
+  network = updateStation(network, 'c', { lines: ['2'] });
+
+  const withoutLine1 = deleteLine(network, '1');
+  assert.notEqual(withoutLine1, network);
+  assert.deepEqual(withoutLine1.stations.map((item) => item.id), ['b', 'c']);
+  assert.deepEqual(withoutLine1.stations.find((item) => item.id === 'b')?.lines, ['2']);
+  assert.deepEqual(withoutLine1.sections.map((item) => item.id), ['bc']);
+  assert.deepEqual(withoutLine1.sections[0]?.lines, ['2']);
+  assert.equal(withoutLine1.trainGroups.length, 1);
+  assert.deepEqual(withoutLine1.trainGroups[0].route.map((leg) => leg.sectionId), ['bc']);
+  assert.equal(withoutLine1.trainGroups[0].timetable.length, 2);
+
+  const withoutLine2 = deleteLine(network, '2');
+  assert.deepEqual(withoutLine2.stations.map((item) => item.id), ['a', 'b']);
+  assert.deepEqual(withoutLine2.stations.find((item) => item.id === 'b')?.lines, ['1']);
+  assert.deepEqual(withoutLine2.sections.map((item) => item.id), ['ab']);
+  assert.deepEqual(withoutLine2.sections[0]?.lines, ['1']);
+  assert.deepEqual(withoutLine2.trainGroups[0].route.map((leg) => leg.sectionId), ['ab']);
+
+  assert.equal(deleteLine(network, 'missing'), network);
+  assert.equal(deleteLine(network, '   '), network);
+  assert.equal(deleteLine(network, ''), network);
+});
+
+test('deleteLine removes all stations and sections for a line used everywhere', () => {
+  const network = buildFixtureNetwork();
+  const next = deleteLine(network, '1');
+  assert.deepEqual(next.stations, []);
+  assert.deepEqual(next.sections, []);
+  assert.deepEqual(next.trainGroups, []);
 });
 
 test('deleteSection shortens train routes and deleteStation cascades', () => {

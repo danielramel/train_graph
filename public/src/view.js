@@ -142,6 +142,25 @@ const renderRemovableLineBadges = (lines, removeAction) => (
 );
 
 /**
+ * @param {string} line
+ * @returns {string}
+ */
+const renderLineGroupDeleteButton = (line) => (
+  line
+    ? `
+      <button
+        type="button"
+        class="delete-button line-group-delete"
+        data-action="delete-line"
+        data-line="${escapeHtml(line)}"
+        aria-label="Delete line ${escapeHtml(line)}"
+        title="Delete line ${escapeHtml(line)}"
+      >×</button>
+    `
+    : ''
+);
+
+/**
  * @param {Network} network
  * @param {Station} station
  * @param {number} trackCount
@@ -351,7 +370,10 @@ const renderInfrastructurePanel = (network) => {
       <div class="station-line-group" data-line-group="${line ? escapeHtml(line) : '__unassigned'}">
         <div class="line-group-header">
           <span class="line-group-label">${heading}</span>
-          <span class="line-group-count">${members.length} STATION${members.length === 1 ? '' : 'S'}</span>
+          <span class="line-group-meta">
+            <span class="line-group-count">${members.length} STATION${members.length === 1 ? '' : 'S'}</span>
+            ${renderLineGroupDeleteButton(line)}
+          </span>
         </div>
         ${rows}
       </div>
@@ -385,7 +407,10 @@ const renderInfrastructurePanel = (network) => {
       <div class="section-line-group" data-line-group="${line ? escapeHtml(line) : '__unassigned'}">
         <div class="line-group-header">
           <span class="line-group-label">${heading}</span>
-          <span class="line-group-count">${members.length} SECTION${members.length === 1 ? '' : 'S'}</span>
+          <span class="line-group-meta">
+            <span class="line-group-count">${members.length} SECTION${members.length === 1 ? '' : 'S'}</span>
+            ${renderLineGroupDeleteButton(line)}
+          </span>
         </div>
         ${rows}
       </div>

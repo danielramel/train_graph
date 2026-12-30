@@ -772,10 +772,23 @@ button {
   letter-spacing: 0.7px;
 }
 
+.line-group-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .line-group-count {
   color: #8591a3;
   font: 9px 'DM Mono', monospace;
   letter-spacing: 0.4px;
+}
+
+.line-group-delete {
+  opacity: 0.55;
+  padding: 2px 5px;
+  font-size: 16px;
+  line-height: 1;
 }
 
 .line-badge-list {
