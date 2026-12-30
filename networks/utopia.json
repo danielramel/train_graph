@@ -365,46 +365,6 @@
       ]
     },
     {
-      "id": "erd-also",
-      "name": "Érd alsó",
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
-      "id": "tarnok",
-      "name": "Tárnok",
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
-      "id": "martonvasar",
-      "name": "Martonvásár",
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
-      "id": "kapolnasnyek",
-      "name": "Kápolnásnyék",
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
-      "id": "gardony",
-      "name": "Gárdony",
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
       "id": "30a-szekesfehervar",
       "name": "Székesfehérvár",
       "tracks": 4,
@@ -1258,72 +1218,6 @@
       ]
     },
     {
-      "id": "30a-section-6",
-      "fromStationId": "erd-also",
-      "toStationId": "tarnok",
-      "distanceKm": 4,
-      "speedKmh": 120,
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
-      "id": "30a-section-7",
-      "fromStationId": "tarnok",
-      "toStationId": "martonvasar",
-      "distanceKm": 9,
-      "speedKmh": 120,
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
-      "id": "section-1798332935316-w931y",
-      "fromStationId": "30a-szekesfehervar",
-      "toStationId": "gardony",
-      "distanceKm": 16.8,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
-      "id": "section-1798332980615-vywpt",
-      "fromStationId": "gardony",
-      "toStationId": "kapolnasnyek",
-      "distanceKm": 6.9,
-      "speedKmh": 100,
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
-      "id": "section-1798333017172-vegl5",
-      "fromStationId": "kapolnasnyek",
-      "toStationId": "martonvasar",
-      "distanceKm": 10.6,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
-      "id": "section-1798333085789-6q8u4",
-      "fromStationId": "kelenfold",
-      "toStationId": "erd-also",
-      "distanceKm": 16.2,
-      "speedKmh": 120,
-      "tracks": 2,
-      "lines": [
-        "30a"
-      ]
-    },
-    {
       "id": "section-1798333257925-n5wgc",
       "fromStationId": "szekesfehervar",
       "toStationId": "30a-szekesfehervar",
@@ -1939,6 +1833,17 @@
       "speedKmh": 80,
       "tracks": 2,
       "lines": []
+    },
+    {
+      "id": "section-1798641400041-8j9jx",
+      "fromStationId": "30a-szekesfehervar",
+      "toStationId": "kelenfold",
+      "distanceKm": 63.5,
+      "speedKmh": 120,
+      "tracks": 2,
+      "lines": [
+        "30a"
+      ]
     }
   ],
   "trainGroups": [
@@ -2005,71 +1910,6 @@
           "sectionId": "section-1798333257925-n5wgc",
           "fromStationId": "szekesfehervar",
           "toStationId": "30a-szekesfehervar"
-        },
-        {
-          "sectionId": "section-1798332935316-w931y",
-          "fromStationId": "30a-szekesfehervar",
-          "toStationId": "gardony"
-        },
-        {
-          "sectionId": "section-1798332980615-vywpt",
-          "fromStationId": "gardony",
-          "toStationId": "kapolnasnyek"
-        },
-        {
-          "sectionId": "section-1798333017172-vegl5",
-          "fromStationId": "kapolnasnyek",
-          "toStationId": "martonvasar"
-        },
-        {
-          "sectionId": "30a-section-7",
-          "fromStationId": "martonvasar",
-          "toStationId": "tarnok"
-        },
-        {
-          "sectionId": "30a-section-6",
-          "fromStationId": "tarnok",
-          "toStationId": "erd-also"
-        },
-        {
-          "sectionId": "section-1798333085789-6q8u4",
-          "fromStationId": "erd-also",
-          "toStationId": "kelenfold"
-        },
-        {
-          "sectionId": "section-1798336147852-ieffu",
-          "fromStationId": "kelenfold",
-          "toStationId": "station-1798336095755-c6atw"
-        },
-        {
-          "sectionId": "section-1798389090499-i0viq",
-          "fromStationId": "station-1798336095755-c6atw",
-          "toStationId": "kobanya-kispest"
-        },
-        {
-          "sectionId": "100-section-3",
-          "fromStationId": "kobanya-kispest",
-          "toStationId": "pestszentlorinc"
-        },
-        {
-          "sectionId": "100-section-4",
-          "fromStationId": "pestszentlorinc",
-          "toStationId": "vecses"
-        },
-        {
-          "sectionId": "100-section-5",
-          "fromStationId": "vecses",
-          "toStationId": "ullo"
-        },
-        {
-          "sectionId": "100-section-6",
-          "fromStationId": "ullo",
-          "toStationId": "monor"
-        },
-        {
-          "sectionId": "100-section-7",
-          "fromStationId": "monor",
-          "toStationId": "pilis"
         }
       ],
       "serviceCount": 16,
@@ -2163,97 +2003,6 @@
         },
         {
           "arrival": "07:54",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:03",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:10",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:17",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:24",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:29",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:40",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:47",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:53",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "08:57",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:04",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:10",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:17",
-          "reserveTime": 0,
-          "dwell": 1,
-          "stops": true,
-          "sectionStops": 0
-        },
-        {
-          "arrival": "09:25",
           "reserveTime": 0,
           "dwell": 0,
           "stops": true,

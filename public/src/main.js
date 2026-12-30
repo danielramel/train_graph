@@ -745,7 +745,8 @@ const createApp = (root) => {
         return;
       case 'duplicate-network': {
         if (!dialog.targetId) return;
-        void createAndOpenNetwork({ name: value, duplicateFrom: dialog.targetId });
+        const sourceSlug = dialog.targetId;
+        void runHomeAction(() => createNetwork({ name: value, duplicateFrom: sourceSlug }));
         return;
       }
       case 'rename-network': {

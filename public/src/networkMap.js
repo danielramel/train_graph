@@ -329,6 +329,7 @@ const buildLineRows = (network, lineColors) => {
     }
   }
   for (const [key, lineSections] of sections) {
+    if (key === UNLABELED_KEY) continue;
     for (const section of lineSections) {
       stationMembership.get(section.fromStationId)?.add(key);
       stationMembership.get(section.toStationId)?.add(key);
@@ -389,6 +390,8 @@ export const buildNetworkMap = (network) => {
   const nodeByRowAndStation = new Map();
   /** @type {Map<string, { x: number, y: number, station: Station, rowIndex: number }[]>} */
   const positionsByStation = new Map();
+  /** @type {Map<string, string>} */
+  const sectionColors = new Map();
 
   rows.forEach((row, rowIndex) => {
     const y = rowTop + (rowIndex * ROW_GAP);
@@ -402,37 +405,30 @@ export const buildNetworkMap = (network) => {
       stationPositions.push(positioned);
       positionsByStation.set(station.id, stationPositions);
     });
-  });
-
-  /** @type {string[]} */
-  const transferMarkup = [];
-  for (const positions of positionsByStation.values()) {
-    if (positions.length < 2) continue;
-    const sorted = [...positions].sort((left, right) => left.rowIndex - right.rowIndex);
-    for (let index = 0; index < sorted.length - 1; index += 1) {
-      const from = sorted[index];
-      const to = sorted[index + 1];
-      if (!from || !to) continue;
-      const station = from.station;
-      const midY = (from.y + to.y) / 2;
-      const path = Math.abs(from.x - to.x) < 0.5
-        ? `<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="#9aa8b9" stroke-width="2.2" stroke-linecap="round"/>`
-        : `<path d="M ${from.x} ${from.y} C ${from.x} ${midY} ${to.x} ${midY} ${to.x} ${to.y}" fill="none" stroke="#9aa8b9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
-      transferMarkup.push(`<g><title>Transfer · ${escapeHtml(station.name)}</title>${path}</g>`);
+    for (const section of row.sections) {
+      if (!sectionColors.has(section.id)) sectionColors.set(section.id, row.color);
     }
-  }
+  });
 
   /** @type {string[]} */
   const sectionMarkup = [];
-  rows.forEach((row) => {
-    for (const section of row.sections) {
-      const from = nodeByRowAndStation.get(`${row.key}\u0000${section.fromStationId}`);
-      const to = nodeByRowAndStation.get(`${row.key}\u0000${section.toStationId}`);
-      if (!from || !to) continue;
-      const title = `${from.station.name} ↔ ${to.station.name} · ${formatNumber(section.distanceKm)} km · ${formatNumber(section.speedKmh)} km/h · ${section.tracks} tracks`;
-      sectionMarkup.push(`<g><title>${escapeHtml(title)}</title><line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="${row.color}" stroke-width="4" stroke-linecap="round"/></g>`);
+  const stationById = new Map(network.stations.map((station) => [station.id, station]));
+  for (const section of network.sections) {
+    const fromPositions = positionsByStation.get(section.fromStationId) ?? [];
+    const toPositions = positionsByStation.get(section.toStationId) ?? [];
+    if (fromPositions.length === 0 || toPositions.length === 0) continue;
+    const fromStation = stationById.get(section.fromStationId);
+    const toStation = stationById.get(section.toStationId);
+    if (!fromStation || !toStation) continue;
+    const color = sectionColors.get(section.id) ?? UNLABELED_COLOR;
+    const title = `${fromStation.name} ↔ ${toStation.name} · ${formatNumber(section.distanceKm)} km · ${formatNumber(section.speedKmh)} km/h · ${section.tracks} tracks`;
+    for (const from of fromPositions) {
+      for (const to of toPositions) {
+        if (from === to) continue;
+        sectionMarkup.push(`<g><title>${escapeHtml(title)}</title><line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="${color}" stroke-width="4" stroke-linecap="round"/></g>`);
+      }
     }
-  });
+  }
 
   /** @type {string[]} */
   const nodeMarkup = [];
@@ -470,7 +466,6 @@ export const buildNetworkMap = (network) => {
     viewBox: `0 0 ${width} ${height}`,
     markup: [
       `<rect x="0" y="0" width="${width}" height="${height}" fill="#fff"/>`,
-      ...transferMarkup,
       ...sectionMarkup,
       ...nodeMarkup,
     ].join(''),

@@ -63,6 +63,64 @@ test('orderLineKeys keeps the default line order when no stations are shared', (
   assert.deepEqual(orderLineKeys(['1', '2', '10'], membership), ['1', '2', '10']);
 });
 
+test('buildNetworkMap connects every station instance to every linked instance', () => {
+  const network = {
+    name: 'Duplicate connections',
+    stations: [
+      { id: 'a', name: 'Alpha', tracks: 2, lines: ['1', '2'] },
+      { id: 'b', name: 'Beta', tracks: 2, lines: ['1', '2'] },
+    ],
+    sections: [
+      { id: 'ab', fromStationId: 'a', toStationId: 'b', distanceKm: 10, speedKmh: 100, tracks: 2, lines: ['1'] },
+    ],
+    trainGroups: [],
+  };
+  const map = buildNetworkMap(network);
+  assert.doesNotMatch(map.markup, /Transfer/);
+  const connections = map.markup.match(/<title>Alpha ↔ Beta[^<]*<\/title><line /g) ?? [];
+  assert.equal(connections.length, 4);
+});
+
+test('buildNetworkMap only lists stations without lines in the Unassigned row', () => {
+  const network = {
+    name: 'Unassigned stations',
+    stations: [
+      { id: 'a', name: 'Alpha', tracks: 2, lines: ['1'] },
+      { id: 'b', name: 'Beta', tracks: 2, lines: [] },
+      { id: 'c', name: 'Gamma', tracks: 2, lines: ['2'] },
+    ],
+    sections: [
+      { id: 'ab', fromStationId: 'a', toStationId: 'b', distanceKm: 10, speedKmh: 100, tracks: 2, lines: [] },
+      { id: 'ac', fromStationId: 'a', toStationId: 'c', distanceKm: 10, speedKmh: 100, tracks: 2, lines: [] },
+    ],
+    trainGroups: [],
+  };
+  const map = buildNetworkMap(network);
+  assert.match(map.markup, /<title>Unassigned stations<\/title>/);
+  assert.equal((map.markup.match(/>Alpha</g) ?? []).length, 1);
+  assert.equal((map.markup.match(/>Beta</g) ?? []).length, 1);
+  assert.equal((map.markup.match(/>Gamma</g) ?? []).length, 1);
+  assert.equal((map.markup.match(/<title>Alpha ↔ Beta[^<]*<\/title><line /g) ?? []).length, 1);
+  assert.equal((map.markup.match(/<title>Alpha ↔ Gamma[^<]*<\/title><line /g) ?? []).length, 1);
+});
+
+test('buildNetworkMap omits the Unassigned row when every station has a line', () => {
+  const network = {
+    name: 'No unassigned stations',
+    stations: [
+      { id: 'a', name: 'Alpha', tracks: 2, lines: ['1'] },
+      { id: 'c', name: 'Gamma', tracks: 2, lines: ['2'] },
+    ],
+    sections: [
+      { id: 'ac', fromStationId: 'a', toStationId: 'c', distanceKm: 10, speedKmh: 100, tracks: 2, lines: [] },
+    ],
+    trainGroups: [],
+  };
+  const map = buildNetworkMap(network);
+  assert.doesNotMatch(map.markup, /Unassigned/);
+  assert.equal((map.markup.match(/<title>Alpha ↔ Gamma[^<]*<\/title><line /g) ?? []).length, 1);
+});
+
 test('buildNetworkMap orders line rows by shared stations instead of line number', () => {
   const network = {
     name: 'Map ordering',
