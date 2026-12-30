@@ -1,5 +1,5 @@
 {
-  "name": "RailGraph network",
+  "name": "utopia",
   "stations": [
     {
       "id": "cegled",
@@ -608,46 +608,6 @@
       ]
     },
     {
-      "id": "budaors",
-      "name": "Budaörs",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "biatorbagy",
-      "name": "Biatorbágy",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "herceghalom",
-      "name": "Herceghalom",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "bicske",
-      "name": "Bicske",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "szarliget",
-      "name": "Szárliget",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
       "id": "tatabanya",
       "name": "Tatabánya",
       "tracks": 4,
@@ -658,14 +618,6 @@
     {
       "id": "tata",
       "name": "Tata",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "almasfuzito",
-      "name": "Almásfüzitő",
       "tracks": 4,
       "lines": [
         "1"
@@ -745,68 +697,12 @@
       ]
     },
     {
-      "id": "acs",
-      "name": "Ács",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "nagyszentjanos",
-      "name": "Nagyszentjános",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "gyorszentivan",
-      "name": "Győrszentiván",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
       "id": "gyor",
       "name": "Győr",
       "tracks": 4,
       "lines": [
         "1",
         "8"
-      ]
-    },
-    {
-      "id": "otteveny",
-      "name": "Öttevény",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "lebeny-mosonszentmiklos",
-      "name": "Lébény-Mosonszentmiklós",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "kimle-karolyhaza",
-      "name": "Kimle-Károlyháza",
-      "tracks": 4,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "mosonmagyarovar",
-      "name": "Mosonmagyaróvár",
-      "tracks": 4,
-      "lines": [
-        "1"
       ]
     },
     {
@@ -912,6 +808,12 @@
       "lines": [
         "8"
       ]
+    },
+    {
+      "id": "station-1798639609266-p3cdb",
+      "name": "Szél Kálmán tér",
+      "tracks": 4,
+      "lines": []
     }
   ],
   "sections": [
@@ -1737,87 +1639,10 @@
       "lines": []
     },
     {
-      "id": "1-section-3",
-      "fromStationId": "kelenfold",
-      "toStationId": "budaors",
-      "distanceKm": 5.6,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-4",
-      "fromStationId": "budaors",
-      "toStationId": "biatorbagy",
-      "distanceKm": 11.6,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-5",
-      "fromStationId": "biatorbagy",
-      "toStationId": "herceghalom",
-      "distanceKm": 7.9,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-6",
-      "fromStationId": "herceghalom",
-      "toStationId": "bicske",
-      "distanceKm": 9.9,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-7",
-      "fromStationId": "bicske",
-      "toStationId": "szarliget",
-      "distanceKm": 4.6,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-8",
-      "fromStationId": "szarliget",
-      "toStationId": "tatabanya",
-      "distanceKm": 12.1,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
       "id": "1-section-9",
       "fromStationId": "tatabanya",
       "toStationId": "tata",
       "distanceKm": 10.2,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-10",
-      "fromStationId": "tata",
-      "toStationId": "almasfuzito",
-      "distanceKm": 8.8,
       "speedKmh": 160,
       "tracks": 2,
       "lines": [
@@ -1930,116 +1755,6 @@
       "tracks": 2,
       "lines": [
         "2"
-      ]
-    },
-    {
-      "id": "1-section-11",
-      "fromStationId": "almasfuzito",
-      "toStationId": "komarom",
-      "distanceKm": 11.2,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-12",
-      "fromStationId": "komarom",
-      "toStationId": "acs",
-      "distanceKm": 9.1,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-13",
-      "fromStationId": "acs",
-      "toStationId": "nagyszentjanos",
-      "distanceKm": 10.2,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-14",
-      "fromStationId": "nagyszentjanos",
-      "toStationId": "gyorszentivan",
-      "distanceKm": 9.2,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-15",
-      "fromStationId": "gyorszentivan",
-      "toStationId": "gyor",
-      "distanceKm": 8.8,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-16",
-      "fromStationId": "gyor",
-      "toStationId": "otteveny",
-      "distanceKm": 13,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-17",
-      "fromStationId": "otteveny",
-      "toStationId": "lebeny-mosonszentmiklos",
-      "distanceKm": 6.2,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-18",
-      "fromStationId": "lebeny-mosonszentmiklos",
-      "toStationId": "kimle-karolyhaza",
-      "distanceKm": 8.2,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-19",
-      "fromStationId": "kimle-karolyhaza",
-      "toStationId": "mosonmagyarovar",
-      "distanceKm": 7.7,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
-      ]
-    },
-    {
-      "id": "1-section-20",
-      "fromStationId": "mosonmagyarovar",
-      "toStationId": "hegyeshalom",
-      "distanceKm": 11.3,
-      "speedKmh": 160,
-      "tracks": 2,
-      "lines": [
-        "1"
       ]
     },
     {
@@ -2173,6 +1888,57 @@
       "lines": [
         "8"
       ]
+    },
+    {
+      "id": "section-1798638796919-bhh5m",
+      "fromStationId": "kelenfold",
+      "toStationId": "tatabanya",
+      "distanceKm": 51.7,
+      "speedKmh": 140,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "section-1798638908041-foqfw",
+      "fromStationId": "komarom",
+      "toStationId": "gyor",
+      "distanceKm": 37.3,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "section-1798638959490-vrlbs",
+      "fromStationId": "gyor",
+      "toStationId": "hegyeshalom",
+      "distanceKm": 16.4,
+      "speedKmh": 160,
+      "tracks": 2,
+      "lines": [
+        "1"
+      ]
+    },
+    {
+      "id": "section-1798639609266-df13d",
+      "fromStationId": "kelenfold",
+      "toStationId": "station-1798639609266-p3cdb",
+      "distanceKm": 5,
+      "speedKmh": 80,
+      "tracks": 2,
+      "lines": []
+    },
+    {
+      "id": "section-1798639672469-iu4u9",
+      "fromStationId": "station-1798639609266-p3cdb",
+      "toStationId": "budapest-nyugati",
+      "distanceKm": 2.5,
+      "speedKmh": 80,
+      "tracks": 2,
+      "lines": []
     }
   ],
   "trainGroups": [

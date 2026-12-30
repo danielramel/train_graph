@@ -15,7 +15,7 @@ import {
   getTrainRouteStations,
   projectTimetableRows,
 } from './domain.js';
-import { getNetworkLines } from './networkMap.js';
+import { getNetworkLines, orderLineStations } from './networkMap.js';
 import {
   DEFAULT_ACCELERATION,
   DEFAULT_DECELERATION,
@@ -29,6 +29,7 @@ import {
 } from './constants.js';
 
 /** @typedef {import('./types.js').AppState} AppState */
+/** @typedef {import('./types.js').HomeState} HomeState */
 /** @typedef {import('./types.js').Network} Network */
 /** @typedef {import('./types.js').PathLeg} PathLeg */
 /** @typedef {import('./types.js').Station} Station */
@@ -71,7 +72,7 @@ const renderErrorView = (message) => `
     <div class="eyebrow"><span class="eyebrow-line"></span> ERROR</div>
     <h1>Unable to load view</h1>
     <p>${escapeHtml(message)}</p>
-    <a class="button button-primary" href="/" data-nav>Back to network</a>
+    <a class="button button-primary" href="/" data-nav>Back to networks</a>
   </main>
 `;
 
@@ -269,6 +270,47 @@ const renderSectionRow = (network, section) => {
 };
 
 /**
+ * Order one line's stations and sections by walking from one terminal end to
+ * the other along its connections. Disconnected pieces are walked in turn and
+ * isolated stations go last. Sections follow the station traversal order.
+ * @param {Station[]} stations
+ * @param {import('./types.js').Section[]} sections
+ * @returns {{ stations: Station[], sections: import('./types.js').Section[] }}
+ */
+const sortLineInfrastructure = (stations, sections) => {
+  const stationIds = new Set(stations.map((station) => station.id));
+  const lineSections = sections.filter((section) => (
+    stationIds.has(section.fromStationId) && stationIds.has(section.toStationId)
+  ));
+  const connectedIds = new Set();
+  for (const section of lineSections) {
+    connectedIds.add(section.fromStationId);
+    connectedIds.add(section.toStationId);
+  }
+  const connectedStations = stations.filter((station) => connectedIds.has(station.id));
+  const isolatedStations = stations
+    .filter((station) => !connectedIds.has(station.id))
+    .sort((left, right) => left.name.localeCompare(right.name));
+  const orderedStations = [
+    ...orderLineStations(connectedStations, lineSections),
+    ...isolatedStations,
+  ];
+  const stationRank = new Map(orderedStations.map((station, index) => [station.id, index]));
+  const orderedSections = [...sections].sort((left, right) => {
+    const leftRanks = [left.fromStationId, left.toStationId]
+      .map((id) => stationRank.get(id) ?? Infinity)
+      .sort((a, b) => a - b);
+    const rightRanks = [right.fromStationId, right.toStationId]
+      .map((id) => stationRank.get(id) ?? Infinity)
+      .sort((a, b) => a - b);
+    return ((leftRanks[0] ?? Infinity) - (rightRanks[0] ?? Infinity))
+      || ((leftRanks[1] ?? Infinity) - (rightRanks[1] ?? Infinity))
+      || left.id.localeCompare(right.id);
+  });
+  return { stations: orderedStations, sections: orderedSections };
+};
+
+/**
  * @param {Network} network
  * @returns {string}
  */
@@ -291,9 +333,15 @@ const renderInfrastructurePanel = (network) => {
     if (right === '') return -1;
     return left.localeCompare(right, undefined, { numeric: true });
   });
+  /** @param {string[]} lines @returns {string[]} */
+  const getGroupKeys = (lines) => (lines.length > 0 ? lines : ['']);
   const stationGroups = groupLines.map((line) => {
     const members = stationsByLine.get(line) ?? [];
-    const rows = members.map((station) => (
+    const lineSections = network.sections.filter((section) => (
+      getGroupKeys(section.lines ?? []).includes(line)
+    ));
+    const orderedStations = sortLineInfrastructure(members, lineSections).stations;
+    const rows = orderedStations.map((station) => (
       renderStationRow(network, station, network.stations.length, existingLines)
     )).join('');
     const heading = line
@@ -327,7 +375,9 @@ const renderInfrastructurePanel = (network) => {
   });
   const sectionGroups = sectionGroupLines.map((line) => {
     const members = sectionsByLine.get(line) ?? [];
-    const rows = members.map((section) => renderSectionRow(network, section)).join('');
+    const lineStations = stationsByLine.get(line) ?? [];
+    const orderedSections = sortLineInfrastructure(lineStations, members).sections;
+    const rows = orderedSections.map((section) => renderSectionRow(network, section)).join('');
     const heading = line
       ? `<span class="line-badge line-badge-large">${escapeHtml(line)}</span><span class="line-group-title">LINE</span>`
       : '<span class="line-group-title">NO LINE</span>';
@@ -584,6 +634,56 @@ const renderSectionDialog = (network, error) => {
           <div class="group-dialog-actions">
             <button class="button button-secondary" type="button" data-action="close-section-dialog">Cancel</button>
             <button class="button button-primary" type="submit">Add section</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  `;
+};
+
+/**
+ * @param {import('./types.js').AppDialog} dialog
+ * @returns {string}
+ */
+const renderAppDialog = (dialog) => {
+  const isPrompt = dialog.kind === 'prompt';
+  const heading = isPrompt
+    ? 'INPUT'
+    : (dialog.danger ? 'CONFIRM DELETE' : 'CONFIRM');
+  return `
+    <div class="group-dialog-backdrop app-dialog-backdrop">
+      <section class="group-dialog app-dialog${dialog.danger ? ' is-danger' : ''}" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title"${dialog.message ? ' aria-describedby="app-dialog-message"' : ''}>
+        <div class="group-dialog-header">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span> ${heading}</div>
+            <h2 id="app-dialog-title">${escapeHtml(dialog.title)}</h2>
+          </div>
+          <button class="group-dialog-close" type="button" data-action="close-app-dialog" aria-label="Close dialog">×</button>
+        </div>
+        <form data-form="app-dialog">
+          ${dialog.message
+            ? `<p class="app-dialog-message" id="app-dialog-message">${escapeHtml(dialog.message)}</p>`
+            : ''}
+          ${isPrompt
+            ? `
+              <label class="group-dialog-field">
+                <span>${escapeHtml(dialog.label ?? '')}</span>
+                <input
+                  id="app-dialog-input"
+                  name="value"
+                  type="text"
+                  value="${escapeHtml(dialog.value ?? '')}"
+                  placeholder="${escapeHtml(dialog.placeholder ?? '')}"
+                  maxlength="100"
+                  autocomplete="off"
+                />
+              </label>
+            `
+            : ''}
+          ${dialog.error ? `<p class="group-dialog-error" role="alert">${escapeHtml(dialog.error)}</p>` : ''}
+          <div class="group-dialog-actions">
+            <button class="button button-secondary" type="button" data-action="close-app-dialog">Cancel</button>
+            <button class="button ${dialog.danger ? 'button-danger-solid' : 'button-primary'}" type="submit">${escapeHtml(dialog.confirmLabel ?? 'OK')}</button>
           </div>
         </form>
       </section>
@@ -1209,6 +1309,7 @@ const renderMapPanel = (network) => {
 /** @param {WorkspaceViewState} state @returns {string} */
 const renderWorkspace = (state) => {
   const {
+    networkSlug,
     view,
     network,
     selectedTrainGroupId,
@@ -1219,7 +1320,7 @@ const renderWorkspace = (state) => {
   const stats = calculateInfrastructureStats(network);
 
   const navMarkup = WORKSPACE_VIEWS.map((item) => {
-    const href = `/?view=${item.id}`;
+    const href = `/${encodeURIComponent(networkSlug)}?view=${item.id}`;
     return `
       <a
         class="nav-item${item.id === view ? ' active' : ''}"
@@ -1245,7 +1346,7 @@ const renderWorkspace = (state) => {
     <div class="app-shell${view === 'graph' ? ' graph-view' : ''}">
       <aside class="sidebar">
         <div class="brand">
-          <a class="brand-mark" href="/" aria-label="Go to network" title="Network" data-nav>
+          <a class="brand-mark" href="/" aria-label="Go to all networks" title="All networks" data-nav>
             <span></span><span></span><span></span>
           </a>
         </div>
@@ -1272,13 +1373,79 @@ const renderWorkspace = (state) => {
       ${state.stationDialogOpen ? renderStationDialog(network, state) : ''}
       ${state.sectionDialogOpen ? renderSectionDialog(network, state.sectionDialogError) : ''}
       ${state.groupDialogOpen ? renderTrainGroupDialog(state) : ''}
+      ${state.dialog ? renderAppDialog(state.dialog) : ''}
     </div>
+  `;
+};
+
+/** @param {HomeState} state @returns {string} */
+const renderHome = (state) => {
+  const cards = state.networks.map((network) => `
+    <article class="network-card" data-network-slug="${escapeHtml(network.slug)}">
+      <div class="network-card-body">
+        <h2>${escapeHtml(network.name)}</h2>
+        <span class="network-card-slug">/${escapeHtml(network.slug)}</span>
+        <p class="topbar-meta">${network.stationCount} stations · ${network.sectionCount} sections · ${network.trainGroupCount} train groups</p>
+      </div>
+      <div class="network-card-actions">
+        <a class="button button-primary" href="/${encodeURIComponent(network.slug)}" data-nav>Open</a>
+        <button
+          class="button button-secondary"
+          type="button"
+          data-action="duplicate-network"
+          data-network-slug="${escapeHtml(network.slug)}"
+          ${state.pending ? 'disabled' : ''}
+        >Duplicate</button>
+        <button
+          class="button button-secondary"
+          type="button"
+          data-action="rename-network"
+          data-network-slug="${escapeHtml(network.slug)}"
+          ${state.pending ? 'disabled' : ''}
+        >Rename</button>
+        <button
+          class="button button-danger"
+          type="button"
+          data-action="delete-network"
+          data-network-slug="${escapeHtml(network.slug)}"
+          ${state.pending ? 'disabled' : ''}
+        >Delete</button>
+      </div>
+    </article>
+  `).join('');
+
+  return `
+    <main class="home-view">
+      <header class="home-header">
+        <div class="brand">
+          <div class="brand-mark"><span></span><span></span><span></span></div>
+          <div><strong>RailGraph</strong><small>TRAIN GRAPH CREATOR</small></div>
+        </div>
+        <button
+          class="button button-primary"
+          type="button"
+          data-action="new-network"
+          ${state.pending ? 'disabled' : ''}
+        ><span>＋</span> New network</button>
+      </header>
+      <div class="eyebrow"><span class="eyebrow-line"></span> NETWORKS</div>
+      <h1>Choose a network</h1>
+      <p class="home-subtitle">Open a network to edit its infrastructure, timetables, and charts.</p>
+      ${state.error ? `<p class="home-error" role="alert">${escapeHtml(state.error)}</p>` : ''}
+      ${state.loading
+        ? '<div class="empty-state">Loading networks…</div>'
+        : state.networks.length > 0
+          ? `<div class="network-list">${cards}</div>`
+          : '<div class="empty-state">No networks yet. Create one to get started.</div>'}
+      ${state.dialog ? renderAppDialog(state.dialog) : ''}
+    </main>
   `;
 };
 
 /** @param {AppState} state @returns {string} */
 export const renderApp = (state) => {
   if (state.page === 'error') return renderErrorView(state.error);
+  if (state.page === 'home') return renderHome(state);
   if (state.loading || !state.network) {
     return '<main class="loading-view"><div class="empty-state">Loading network…</div></main>';
   }

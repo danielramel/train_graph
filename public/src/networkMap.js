@@ -90,7 +90,7 @@ const sectionsByLine = (network, lineColors) => {
  * @param {Section[]} sections
  * @returns {Station[]}
  */
-const orderLineStations = (stations, sections) => {
+export const orderLineStations = (stations, sections) => {
   const stationById = new Map(stations.map((station) => [station.id, station]));
   const originalIndex = new Map(stations.map((station, index) => [station.id, index]));
   /** @type {Map<string, Set<string>>} */

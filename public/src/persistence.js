@@ -6,6 +6,7 @@ const SAVE_DEBOUNCE_MS = 260;
 
 /**
  * @typedef {object} PersistenceOptions
+ * @property {() => string | null} getNetworkSlug
  * @property {() => Network | null} getNetwork
  * @property {() => boolean} isWorkspace
  * @property {(saveStatus: string, saveError: boolean) => void} onSaveStatus
@@ -18,6 +19,7 @@ const SAVE_DEBOUNCE_MS = 260;
  * @param {PersistenceOptions} options
  */
 export const createPersistence = ({
+  getNetworkSlug,
   getNetwork,
   isWorkspace,
   onSaveStatus,
@@ -51,23 +53,26 @@ export const createPersistence = ({
     try {
       do {
         saveRequested = false;
+        const slug = getNetworkSlug();
         const network = getNetwork();
-        if (!network) break;
+        if (!slug || !network) break;
 
         const revisionAtStart = revision;
-        onSaveStatus('Saving…', false);
+        if (isWorkspace()) onSaveStatus('Saving…', false);
 
         try {
-          await saveNetwork(network);
+          await saveNetwork(slug, network);
         } catch (error) {
-          onSaveStatus('Save failed', true);
-          onSaveError(error);
+          if (getNetworkSlug() === slug) {
+            onSaveStatus('Save failed', true);
+            onSaveError(error);
+          }
           failed = true;
           saveRequested = false;
           break;
         }
 
-        if (isWorkspace()) {
+        if (getNetworkSlug() === slug && isWorkspace()) {
           if (revision !== revisionAtStart) {
             saveRequested = true;
           } else {
@@ -93,14 +98,18 @@ export const createPersistence = ({
     revision += 1;
   };
 
-  /** @param {Network} network */
-  const broadcastNetwork = (network) => {
-    syncChannel?.postMessage({ network });
+  /**
+   * @param {string} slug
+   * @param {Network} network
+   */
+  const broadcastNetwork = (slug, network) => {
+    syncChannel?.postMessage({ slug, network });
   };
 
   syncChannel?.addEventListener('message', (event) => {
-    const data = /** @type {{ network?: Network } | null} */ (event.data);
-    if (!getNetwork() || !data || !data.network) return;
+    const data = /** @type {{ slug?: unknown, network?: Network } | null} */ (event.data);
+    if (!getNetwork() || !data || typeof data.slug !== 'string' || !data.network) return;
+    if (data.slug !== getNetworkSlug()) return;
 
     const network = data.network;
     revision += 1;

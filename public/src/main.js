@@ -1,4 +1,10 @@
-import { fetchNetwork } from './api.js';
+import {
+  createNetwork,
+  deleteNetwork,
+  fetchNetwork,
+  fetchNetworks,
+  renameNetwork,
+} from './api.js';
 import {
   addSection,
   addStation,
@@ -35,7 +41,9 @@ import {
   normalizeLineNumbers,
 } from './validation.js';
 
+/** @typedef {import('./types.js').AppDialog} AppDialog */
 /** @typedef {import('./types.js').AppState} AppState */
+/** @typedef {import('./types.js').HomeState} HomeState */
 /** @typedef {import('./types.js').Network} Network */
 /** @typedef {import('./types.js').PathLeg} PathLeg */
 /** @typedef {import('./types.js').SectionPatch} SectionPatch */
@@ -48,11 +56,13 @@ import {
 /** @typedef {'infrastructure' | 'timetable' | 'graph' | 'map'} WorkspaceView */
 
 /**
- * @typedef {{ page: 'workspace', view: WorkspaceView }
+ * @typedef {{ page: 'home' }
+ *   | { page: 'workspace', networkSlug: string, view: WorkspaceView }
  *   | { page: 'error', error: string }} Route
  */
 
 const DEFAULT_STATION_TRACKS = 2;
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** @param {string | null} value @returns {value is WorkspaceView} */
 const isWorkspaceView = (value) => (
@@ -62,16 +72,29 @@ const isWorkspaceView = (value) => (
   || value === 'map'
 );
 
-/** @returns {string | null} */
-const promptNewLineNumber = () => {
-  const raw = window.prompt('New line number');
-  if (raw === null) return null;
-  const [line] = normalizeLineNumbers([raw]);
-  return line ?? null;
-};
+/**
+ * @param {string} pathname
+ * @param {string} search
+ * @returns {Route}
+ */
+const parseRoute = (pathname, search) => {
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/';
+  if (normalizedPath === '/') return { page: 'home' };
 
-/** @param {string} search @returns {Route} */
-const parseRoute = (search) => {
+  let networkSlug;
+  try {
+    networkSlug = decodeURIComponent(normalizedPath.slice(1));
+  } catch {
+    networkSlug = '';
+  }
+  if (
+    !normalizedPath.startsWith('/')
+    || normalizedPath.indexOf('/', 1) !== -1
+    || !SLUG_PATTERN.test(networkSlug)
+  ) {
+    return { page: 'error', error: `Invalid network address "${pathname}".` };
+  }
+
   const params = new URLSearchParams(search);
   const view = params.get('view') ?? 'infrastructure';
   if (!isWorkspaceView(view)) {
@@ -80,7 +103,7 @@ const parseRoute = (search) => {
       error: `Invalid view "${String(view)}". Expected infrastructure, timetable, graph, or map.`,
     };
   }
-  return { page: 'workspace', view };
+  return { page: 'workspace', networkSlug, view };
 };
 
 /** @param {unknown} error @returns {string} */
@@ -88,12 +111,24 @@ const errorMessage = (error) => (
   error instanceof Error ? error.message : String(error)
 );
 
+/** @returns {HomeState} */
+const createEmptyHomeState = () => ({
+  page: 'home',
+  loading: true,
+  pending: false,
+  networks: [],
+  error: '',
+  dialog: null,
+});
+
 /**
+ * @param {string} networkSlug
  * @param {WorkspaceView} view
  * @returns {WorkspaceState}
  */
-const createEmptyWorkspaceState = (view) => ({
+const createEmptyWorkspaceState = (networkSlug, view) => ({
   page: 'workspace',
+  networkSlug,
   view,
   network: null,
   selectedTrainGroupId: null,
@@ -101,6 +136,7 @@ const createEmptyWorkspaceState = (view) => ({
   saveStatus: 'Saved',
   saveError: false,
   toast: null,
+  dialog: null,
   groupDialogOpen: false,
   groupDialogError: '',
   groupDialogRoute: null,
@@ -268,7 +304,8 @@ const rebuildRouteAt = (network, route, stopIndex) => {
 /** @param {HTMLElement} root */
 const createApp = (root) => {
   /** @type {AppState} */
-  let state = createEmptyWorkspaceState('infrastructure');
+  let state = createEmptyHomeState();
+  let routeToken = 0;
   /** @type {number | null} */
   let toastTimer = null;
   let toastId = 0;
@@ -407,10 +444,12 @@ const createApp = (root) => {
   const showErrorToast = (message) => {
     if (toastTimer !== null) window.clearTimeout(toastTimer);
     const id = ++toastId;
-    setState((current) => ({ ...current, toast: { id, message } }));
+    setState((current) => (
+      current.page === 'workspace' ? { ...current, toast: { id, message } } : current
+    ));
     toastTimer = window.setTimeout(() => {
       setState((current) => (
-        current.page !== 'error' && current.toast?.id === id
+        current.page === 'workspace' && current.toast?.id === id
           ? { ...current, toast: null }
           : current
       ));
@@ -418,6 +457,7 @@ const createApp = (root) => {
   };
 
   const persistence = createPersistence({
+    getNetworkSlug: () => (state.page === 'workspace' ? state.networkSlug : null),
     getNetwork: () => (state.page === 'workspace' ? state.network : null),
     isWorkspace: () => state.page === 'workspace',
     onSaveStatus: (saveStatus, saveError) => {
@@ -473,7 +513,7 @@ const createApp = (root) => {
       selectedTrainGroupId: nextSelectedTrainGroupId,
     });
 
-    persistence.broadcastNetwork(nextNetwork);
+    persistence.broadcastNetwork(current.networkSlug, nextNetwork);
     postUpdate?.(nextNetwork);
     persistence.scheduleSave();
     return true;
@@ -499,33 +539,71 @@ const createApp = (root) => {
       }
   );
 
-  /** @param {string} search */
-  const loadRoute = async (search) => {
-    persistence.cancelPendingSave();
-    const route = parseRoute(search);
+  const loadHome = async () => {
+    routeToken += 1;
+    const token = routeToken;
+    setState(createEmptyHomeState());
+    try {
+      const networks = await fetchNetworks();
+      if (token !== routeToken) return;
+      setState({
+        page: 'home',
+        loading: false,
+        pending: false,
+        networks,
+        error: '',
+        dialog: null,
+      });
+    } catch (error) {
+      if (token !== routeToken) return;
+      setState({ page: 'error', error: errorMessage(error) });
+    }
+  };
+
+  /** @param {string} pathname @param {string} search */
+  const loadRoute = async (pathname, search) => {
+    const route = parseRoute(pathname, search);
+    const current = state;
 
     if (route.page === 'error') {
+      persistence.cancelPendingSave();
+      routeToken += 1;
       setState(route);
       return;
     }
 
-    if (state.page === 'workspace' && state.network) {
+    if (route.page === 'home') {
+      if (current.page === 'workspace' && current.network) void persistence.persistNow();
+      await loadHome();
+      return;
+    }
+
+    if (
+      current.page === 'workspace'
+      && current.networkSlug === route.networkSlug
+      && current.network
+    ) {
       patchWorkspaceState({ view: route.view });
       return;
     }
 
-    setState(createEmptyWorkspaceState(route.view));
+    if (current.page === 'workspace' && current.network) void persistence.persistNow();
+    routeToken += 1;
+    const token = routeToken;
+    setState(createEmptyWorkspaceState(route.networkSlug, route.view));
 
     try {
-      const network = await fetchNetwork();
+      const network = await fetchNetwork(route.networkSlug);
+      if (token !== routeToken) return;
       persistence.noteNetworkChanged();
       setState({
-        ...createEmptyWorkspaceState(route.view),
+        ...createEmptyWorkspaceState(route.networkSlug, route.view),
         network,
         loading: false,
         selectedTrainGroupId: network.trainGroups[0]?.id ?? null,
       });
     } catch (error) {
+      if (token !== routeToken) return;
       setState({ page: 'error', error: errorMessage(error) });
     }
   };
@@ -534,7 +612,201 @@ const createApp = (root) => {
   const navigate = (href) => {
     const url = new URL(href, window.location.origin);
     window.history.pushState(null, '', `${url.pathname}${url.search}`);
-    void loadRoute(url.search);
+    void loadRoute(url.pathname, url.search);
+  };
+
+  /**
+   * @param {{ name: string, duplicateFrom?: string }} options
+   */
+  const createAndOpenNetwork = async (options) => {
+    setState((latest) => (
+      latest.page === 'home'
+        ? { ...latest, pending: true, error: '' }
+        : latest
+    ));
+    try {
+      const summary = await createNetwork(options);
+      if (state.page !== 'home') return;
+      navigate(`/${encodeURIComponent(summary.slug)}`);
+    } catch (error) {
+      setState((latest) => (
+        latest.page === 'home'
+          ? { ...latest, pending: false, error: errorMessage(error) }
+          : latest
+      ));
+    }
+  };
+
+  /** @param {() => Promise<unknown>} action */
+  const runHomeAction = async (action) => {
+    setState((latest) => (
+      latest.page === 'home'
+        ? { ...latest, pending: true, error: '' }
+        : latest
+    ));
+    try {
+      await action();
+      if (state.page !== 'home') return;
+      await loadHome();
+    } catch (error) {
+      setState((latest) => (
+        latest.page === 'home'
+          ? { ...latest, pending: false, error: errorMessage(error) }
+          : latest
+      ));
+    }
+  };
+
+  /**
+   * Focus the active app dialog's input, or its cancel button for confirms.
+   * @param {boolean} [selectInput]
+   */
+  const focusAppDialog = (selectInput = true) => {
+    requestAnimationFrame(() => {
+      const input = root.querySelector('#app-dialog-input');
+      if (input instanceof HTMLInputElement) {
+        input.focus();
+        if (selectInput) input.select();
+        return;
+      }
+      const cancel = root.querySelector('.app-dialog .group-dialog-actions .button-secondary');
+      if (cancel instanceof HTMLElement) cancel.focus();
+    });
+  };
+
+  /** @param {AppDialog} dialog */
+  const openAppDialog = (dialog) => {
+    setState((latest) => (
+      latest.page === 'error' ? latest : { ...latest, dialog }
+    ));
+    focusAppDialog();
+  };
+
+  /** @param {Partial<AppDialog>} patch */
+  const updateAppDialog = (patch) => {
+    setState((latest) => (
+      latest.page === 'error' || !latest.dialog
+        ? latest
+        : { ...latest, dialog: { ...latest.dialog, ...patch } }
+    ));
+    focusAppDialog(false);
+  };
+
+  const closeAppDialog = () => {
+    setState((latest) => (
+      latest.page === 'error' || !latest.dialog ? latest : { ...latest, dialog: null }
+    ));
+  };
+
+  /** @param {HTMLFormElement} form */
+  const submitAppDialog = (form) => {
+    const current = state;
+    if (current.page === 'error' || !current.dialog) return;
+    const { dialog } = current;
+    const formData = new FormData(form);
+    let value = '';
+    if (dialog.kind === 'prompt') {
+      const raw = String(formData.get('value') ?? '');
+      const isLinePrompt = dialog.action === 'add-station-line'
+        || dialog.action === 'add-dialog-line';
+      value = isLinePrompt ? normalizeLineNumbers([raw])[0] ?? '' : raw.trim();
+      if (!value) {
+        updateAppDialog({
+          value: raw,
+          error: dialog.emptyError ?? 'Enter a value to continue.',
+        });
+        return;
+      }
+      if (isLinePrompt) {
+        /** @type {string[]} */
+        let assignedLines = [];
+        if (current.page === 'workspace') {
+          if (dialog.action === 'add-station-line') {
+            const station = current.network?.stations.find((item) => item.id === dialog.targetId);
+            assignedLines = station?.lines ?? [];
+          } else {
+            assignedLines = current.stationDialogDraft?.lines ?? [];
+          }
+        }
+        if (assignedLines.includes(value)) {
+          updateAppDialog({
+            value: raw,
+            error: `Line ${value} is already assigned.`,
+          });
+          return;
+        }
+      }
+    }
+
+    closeAppDialog();
+    switch (dialog.action) {
+      case 'new-network':
+        void createAndOpenNetwork({ name: value });
+        return;
+      case 'duplicate-network': {
+        if (!dialog.targetId) return;
+        void createAndOpenNetwork({ name: value, duplicateFrom: dialog.targetId });
+        return;
+      }
+      case 'rename-network': {
+        if (!dialog.targetId || state.page !== 'home') return;
+        const source = state.networks.find((network) => network.slug === dialog.targetId);
+        if (!source || value === source.name) return;
+        void runHomeAction(() => renameNetwork(source.slug, value));
+        return;
+      }
+      case 'delete-network': {
+        if (!dialog.targetId) return;
+        const slug = dialog.targetId;
+        void runHomeAction(() => deleteNetwork(slug));
+        return;
+      }
+      case 'add-station-line': {
+        if (!dialog.targetId || !value) return;
+        const stationId = dialog.targetId;
+        updateNetwork((latestNetwork) => {
+          const station = latestNetwork.stations.find((item) => item.id === stationId);
+          if (!station) return latestNetwork;
+          const lines = station.lines ?? [];
+          if (lines.includes(value)) return latestNetwork;
+          return updateStation(latestNetwork, stationId, { lines: [...lines, value] });
+        });
+        return;
+      }
+      case 'add-dialog-line':
+        if (!value) return;
+        setWorkspaceState((latest) => {
+          const draft = latest.stationDialogDraft
+            ?? { name: '', tracks: DEFAULT_STATION_TRACKS, lines: [] };
+          return {
+            ...latest,
+            stationDialogDraft: {
+              ...draft,
+              lines: normalizeLineNumbers([...(draft.lines ?? []), value]),
+            },
+            stationDialogError: '',
+          };
+        });
+        return;
+      case 'delete-station': {
+        if (!dialog.targetId) return;
+        const stationId = dialog.targetId;
+        updateNetwork((latestNetwork) => deleteStation(latestNetwork, stationId));
+        return;
+      }
+      case 'delete-section': {
+        if (!dialog.targetId) return;
+        const sectionId = dialog.targetId;
+        updateNetwork((latestNetwork) => deleteSection(latestNetwork, sectionId));
+        return;
+      }
+      case 'delete-train': {
+        if (!dialog.targetId) return;
+        const trainId = dialog.targetId;
+        updateNetwork((latestNetwork) => deleteTrainGroup(latestNetwork, trainId));
+        return;
+      }
+    }
   };
 
   /** @param {MouseEvent} event */
@@ -553,6 +825,77 @@ const createApp = (root) => {
     if (!(actionEl instanceof HTMLElement)) return;
 
     const current = state;
+    if (actionEl.dataset.action === 'close-app-dialog') {
+      closeAppDialog();
+      return;
+    }
+    if (current.page === 'home') {
+      if (actionEl.dataset.action === 'new-network') {
+        openAppDialog({
+          kind: 'prompt',
+          action: 'new-network',
+          title: 'New network',
+          message: 'Name the network to start building its railway.',
+          label: 'NETWORK NAME',
+          value: '',
+          placeholder: 'e.g. Budapest suburban',
+          emptyError: 'Enter a network name.',
+          confirmLabel: 'Create network',
+        });
+        return;
+      }
+      if (actionEl.dataset.action === 'duplicate-network') {
+        const slug = actionEl.dataset.networkSlug;
+        const source = current.networks.find((network) => network.slug === slug);
+        if (!source) return;
+        openAppDialog({
+          kind: 'prompt',
+          action: 'duplicate-network',
+          targetId: source.slug,
+          title: 'Duplicate network',
+          message: `Create a copy of "${source.name}".`,
+          label: 'NEW NETWORK NAME',
+          value: `${source.name} copy`,
+          placeholder: 'Network name',
+          emptyError: 'Enter a network name.',
+          confirmLabel: 'Duplicate',
+        });
+        return;
+      }
+      if (actionEl.dataset.action === 'rename-network') {
+        const slug = actionEl.dataset.networkSlug;
+        const source = current.networks.find((network) => network.slug === slug);
+        if (!source) return;
+        openAppDialog({
+          kind: 'prompt',
+          action: 'rename-network',
+          targetId: source.slug,
+          title: 'Rename network',
+          message: `Choose a new name for "${source.name}".`,
+          label: 'NETWORK NAME',
+          value: source.name,
+          placeholder: 'Network name',
+          emptyError: 'Enter a network name.',
+          confirmLabel: 'Save name',
+        });
+        return;
+      }
+      if (actionEl.dataset.action === 'delete-network') {
+        const slug = actionEl.dataset.networkSlug;
+        const source = current.networks.find((network) => network.slug === slug);
+        if (!source) return;
+        openAppDialog({
+          kind: 'confirm',
+          action: 'delete-network',
+          targetId: source.slug,
+          title: 'Delete network?',
+          message: `Delete "${source.name}"? This cannot be undone.`,
+          confirmLabel: 'Delete network',
+          danger: true,
+        });
+      }
+      return;
+    }
     if (current.page !== 'workspace' || !current.network) return;
     const { action } = actionEl.dataset;
     const network = current.network;
@@ -648,8 +991,15 @@ const createApp = (root) => {
         : (attachedSectionIds.size > 0
           ? ` It also removes ${attachedSectionIds.size} connected section(s).`
           : '');
-      if (!window.confirm(`Delete station "${station.name}"?${detail}`)) return;
-      updateNetwork((latestNetwork) => deleteStation(latestNetwork, stationId));
+      openAppDialog({
+        kind: 'confirm',
+        action: 'delete-station',
+        targetId: stationId,
+        title: 'Delete station?',
+        message: `Delete "${station.name}"?${detail}`,
+        confirmLabel: 'Delete station',
+        danger: true,
+      });
       return;
     }
 
@@ -664,10 +1014,19 @@ const createApp = (root) => {
         group.route.some((leg) => leg.sectionId === sectionId)
       )).length;
       if (affectedGroups > 0) {
-        const confirmed = window.confirm(
-          `Delete this section? ${affectedGroups} train group(s) use it; their routes will be shortened to the remaining connected section(s), and any with no route left will be removed.`,
-        );
-        if (!confirmed) return;
+        const stationById = new Map(network.stations.map((item) => [item.id, item]));
+        const fromName = stationById.get(section.fromStationId)?.name ?? section.fromStationId;
+        const toName = stationById.get(section.toStationId)?.name ?? section.toStationId;
+        openAppDialog({
+          kind: 'confirm',
+          action: 'delete-section',
+          targetId: sectionId,
+          title: 'Delete section?',
+          message: `Delete the section "${fromName} — ${toName}"? ${affectedGroups} train group(s) use it; their routes will be shortened to the remaining connected section(s), and any with no route left will be removed.`,
+          confirmLabel: 'Delete section',
+          danger: true,
+        });
+        return;
       }
       updateNetwork((latestNetwork) => deleteSection(latestNetwork, sectionId));
       return;
@@ -886,8 +1245,16 @@ const createApp = (root) => {
       if (!(trainCard instanceof HTMLElement)) return;
       const trainId = trainCard.dataset.trainId;
       const train = network.trainGroups.find((item) => item.id === trainId);
-      if (!train || !window.confirm(`Delete group "${train.name}" and its ${train.serviceCount} services?`)) return;
-      updateNetwork((latestNetwork) => deleteTrainGroup(latestNetwork, trainId ?? ''));
+      if (!train || !trainId) return;
+      openAppDialog({
+        kind: 'confirm',
+        action: 'delete-train',
+        targetId: trainId,
+        title: 'Delete train group?',
+        message: `Delete "${train.name}" and its ${train.serviceCount} services?`,
+        confirmLabel: 'Delete group',
+        danger: true,
+      });
       return;
     }
 
@@ -991,21 +1358,29 @@ const createApp = (root) => {
       const station = network.stations.find((item) => item.id === stationId);
       if (!stationId || !station) return;
       const selected = stationLinePicker.value;
-      const line = selected === '__new__' ? promptNewLineNumber() : selected;
-      if (!line) {
-        stationLinePicker.value = '';
+      stationLinePicker.value = '';
+      if (!selected) return;
+      if (selected === '__new__') {
+        openAppDialog({
+          kind: 'prompt',
+          action: 'add-station-line',
+          targetId: stationId,
+          title: 'New line number',
+          message: `Add a line number to ${station.name}.`,
+          label: 'LINE NUMBER',
+          value: '',
+          placeholder: 'e.g. 42',
+          emptyError: 'Enter a line number.',
+          confirmLabel: 'Add line',
+        });
         return;
       }
       const currentLines = station.lines ?? [];
-      if (currentLines.includes(line)) {
-        stationLinePicker.value = '';
-        return;
-      }
-      stationLinePicker.value = '';
+      if (currentLines.includes(selected)) return;
       updateNetwork((latestNetwork) => updateStation(
         latestNetwork,
         stationId,
-        { lines: [...currentLines, line] },
+        { lines: [...currentLines, selected] },
       ));
       return;
     }
@@ -1013,12 +1388,25 @@ const createApp = (root) => {
     const dialogLinePicker = target.closest('[data-line-picker-dialog]');
     if (dialogLinePicker instanceof HTMLSelectElement) {
       const selected = dialogLinePicker.value;
-      const line = selected === '__new__' ? promptNewLineNumber() : selected;
-      if (!line) {
-        dialogLinePicker.value = '';
+      dialogLinePicker.value = '';
+      if (!selected) return;
+      if (selected === '__new__') {
+        const draftName = current.stationDialogDraft?.name;
+        openAppDialog({
+          kind: 'prompt',
+          action: 'add-dialog-line',
+          title: 'New line number',
+          message: draftName
+            ? `Add a line number to ${draftName}.`
+            : 'Add a line number to the new station.',
+          label: 'LINE NUMBER',
+          value: '',
+          placeholder: 'e.g. 42',
+          emptyError: 'Enter a line number.',
+          confirmLabel: 'Add line',
+        });
         return;
       }
-      dialogLinePicker.value = '';
       setWorkspaceState((latest) => {
         const draft = latest.stationDialogDraft
           ?? { name: '', tracks: DEFAULT_STATION_TRACKS, lines: [] };
@@ -1026,7 +1414,7 @@ const createApp = (root) => {
           ...latest,
           stationDialogDraft: {
             ...draft,
-            lines: normalizeLineNumbers([...(draft.lines ?? []), line]),
+            lines: normalizeLineNumbers([...(draft.lines ?? []), selected]),
           },
           stationDialogError: '',
         };
@@ -1156,6 +1544,12 @@ const createApp = (root) => {
     const form = target?.closest('form[data-form]');
     if (!(form instanceof HTMLFormElement)) return;
     const formName = form.dataset.form;
+
+    if (formName === 'app-dialog') {
+      event.preventDefault();
+      submitAppDialog(form);
+      return;
+    }
 
     const current = state;
     if (current.page !== 'workspace' || !current.network) return;
@@ -1318,6 +1712,10 @@ const createApp = (root) => {
   const handleKeydown = (event) => {
     if (event.key === 'Escape') {
       const current = state;
+      if (current.page !== 'error' && current.dialog) {
+        closeAppDialog();
+        return;
+      }
       if (current.page === 'workspace' && current.groupDialogOpen) {
         setWorkspaceState(closeGroupDialogState);
         return;
@@ -1343,15 +1741,19 @@ const createApp = (root) => {
   root.addEventListener('click', (event) => {
     const target = asElement(event.target);
     if (!(target instanceof Element) || !target.matches('.group-dialog-backdrop')) return;
+    if (target.classList.contains('app-dialog-backdrop')) {
+      closeAppDialog();
+      return;
+    }
     setWorkspaceState(closeAllDialogsState);
   });
   root.addEventListener('change', handleChange);
   document.addEventListener('keydown', handleKeydown);
   window.addEventListener('popstate', () => {
-    void loadRoute(window.location.search);
+    void loadRoute(window.location.pathname, window.location.search);
   });
 
-  void loadRoute(window.location.search);
+  void loadRoute(window.location.pathname, window.location.search);
 };
 
 const root = document.querySelector('#app');

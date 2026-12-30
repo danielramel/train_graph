@@ -5,8 +5,8 @@ Detailed companion to `AGENTS.md` for state, render, save, and calculation paths
 ## State and rendering
 
 - `main.js` `createApp(root)` owns a closure `state` of type `AppState` (`WorkspaceState | ErrorState` from `types.js`).
-- `WorkspaceState` includes `view`, `network`, `selectedTrainGroupId`, `loading`, save status/error, toast, and dialog state. Add new UI state fields in both `createEmptyWorkspaceState` and the `WorkspaceState` typedef.
-- Routing is URL-driven with `?view=infrastructure|timetable|graph|map`; `parseRoute` rejects unknown views to the error page. `popstate` reloads the route view without refetching when already loaded.
+- `WorkspaceState` includes `networkSlug`, `view`, `network`, `selectedTrainGroupId`, `loading`, save status/error, toast, and dialog state. Add new UI state fields in both `createEmptyWorkspaceState` and the `WorkspaceState` typedef. `HomeState` holds the network list, loading/pending flags, and error message.
+- Routing is URL-driven: `/` renders the network home page (list, create, duplicate, rename, delete), and `/<slug>?view=infrastructure|timetable|graph|map` opens a network workspace. `parseRoute` validates the slug and view, rejecting invalid routes to the error page. `popstate` reloads the route; switching back to the current network view only patches `view`, while switching networks refetches the network. Renaming a network changes its slug, so its workspace URL changes.
 - `renderState` calls `patchRoot(root, renderApp(state))`, then `observeGraphHeight()` and `updateMapSvg()`.
 - Event handling is delegated on `root`: `click` (`handleClick`), `change` (`handleChange`), `submit` (`handleSubmit`), plus `document` keydown (Escape, Ctrl/Cmd+S) and backdrop clicks. Controls are identified by `data-action` and data attributes such as `data-station-id`, `data-line`.
 - `patchRoot` is keyed; preserve stable keys on rows/inputs so focus, caret, scroll, and uncommitted typing survive renders. Never overwrite the app with `innerHTML`.
@@ -21,12 +21,12 @@ Detailed companion to `AGENTS.md` for state, render, save, and calculation paths
 
 ## Save and sync flow
 
-- `persistence.js` debounces saves by 260 ms (`scheduleSave`), shows `Saving…` immediately, and runs `persistNow` single-flight:
-  - Calls `saveNetwork(network)` from `api.js`: client-side `validateNetwork` → `PUT /api/network` → parse/validate JSON response.
-  - On failure: status `Save failed`, error toast, dirty network stays in memory, pending re-save cancelled until the next edit or manual save.
+- `persistence.js` debounces saves by 260 ms (`scheduleSave`), shows `Saving…` immediately, and runs `persistNow` single-flight keyed by the active slug:
+  - Calls `saveNetwork(slug, network)` from `api.js`: client-side `validateNetwork` → `PUT /api/networks/:slug` → parse/validate JSON response.
+  - On failure: status `Save failed`, error toast, dirty network stays in memory, pending re-save cancelled until the next edit or manual save. Stale saves ignore status updates if the slug changed mid-request.
   - On success: if no edits happened during the save, status `Saved`; if the revision changed mid-save, saves again.
-- `server.js` validates on `GET` and `PUT` via `validateNetwork`, writes to a temp file and renames atomically, rejects bodies over 2 MB and invalid JSON with 400/413.
-- Cross-tab sync uses `BroadcastChannel('railgraph-network-sync')`; remote networks update state and increment revision. Save failures are never marked saved.
+- `server.js` validates on `GET` and `PUT` via `validateNetwork`, stores networks in `networks/<slug>.json` (`slugify(network.name)`), rejects duplicate names on create (`POST /api/networks`, optional `duplicateFrom` for copying), renames/moves slugs on `PATCH /api/networks/:slug`, deletes files on `DELETE /api/networks/:slug`, writes to a temp file and renames atomically, rejects bodies over 2 MB and invalid JSON with 400/413.
+- Cross-tab sync uses `BroadcastChannel('railgraph-network-sync')` with `{ slug, network }` messages; only tabs editing the same slug apply remote updates and increment revision. Save failures are never marked saved.
 - Ctrl/Cmd+S calls `persistence.persistNow()`.
 
 ## Timetable calculation flow

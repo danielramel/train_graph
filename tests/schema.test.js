@@ -49,7 +49,11 @@ test('validateNetwork rejects invalid structures and values', () => {
   const base = buildFixtureNetwork();
   assert.throws(() => validateNetwork(null), /Network must be an object/);
   assert.throws(() => validateNetwork({ ...base, name: '  ' }), /non-empty name/);
-  assert.throws(() => validateNetwork({ ...base, stations: [] }), /at least 1 station/);
+  assert.throws(() => validateNetwork({ ...base, stations: 'none' }), /stations must be an array/);
+  assert.deepEqual(
+    validateNetwork({ name: 'Empty', stations: [], sections: [], trainGroups: [] }),
+    { name: 'Empty', stations: [], sections: [], trainGroups: [] },
+  );
   assert.throws(() => validateNetwork({
     ...base,
     stations: base.stations.map((station) => (

@@ -61,6 +61,119 @@ button {
   margin-top: 20px;
 }
 
+/* Home */
+.home-view {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 48px 24px 72px;
+}
+
+.home-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 38px;
+}
+
+.home-header .brand {
+  padding: 0;
+}
+
+.home-view h1 {
+  margin: 11px 0 8px;
+  font-size: 32px;
+  letter-spacing: -1.4px;
+  line-height: 1.1;
+}
+
+.home-subtitle {
+  margin: 0 0 28px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.home-error {
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border: 1px solid #f1c7c4;
+  border-radius: 6px;
+  background: var(--danger-light);
+  color: #a53b37;
+  font-size: 12px;
+}
+
+.network-list {
+  display: grid;
+  gap: 12px;
+}
+
+.network-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.network-card-body h2 {
+  margin: 0 0 3px;
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+
+.network-card-slug {
+  display: inline-block;
+  margin-bottom: 8px;
+  color: var(--teal-dark);
+  font: 500 10px 'DM Mono', monospace;
+}
+
+.network-card-body .topbar-meta {
+  margin: 0;
+}
+
+.network-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.button-danger {
+  background: var(--surface);
+  border-color: #f0c5c2;
+  color: #b2433f;
+}
+
+.button-danger:hover {
+  background: var(--danger-light);
+  border-color: #e3a7a2;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@media (max-width: 700px) {
+  .home-header {
+    flex-direction: column;
+  }
+
+  .network-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .eyebrow {
   color: var(--teal-dark);
   font: 500 10px 'DM Mono', monospace;
@@ -353,6 +466,16 @@ button {
 
 .button-primary:hover {
   background: var(--teal-dark);
+}
+
+.button-danger-solid {
+  background: var(--danger);
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(217, 83, 79, 0.22);
+}
+
+.button-danger-solid:hover {
+  background: #c74440;
 }
 
 /* Panels & sections */
@@ -1258,6 +1381,40 @@ button {
   justify-content: flex-end;
   gap: 9px;
   margin-top: 23px;
+}
+
+/* Prompt / confirm dialogs */
+.app-dialog {
+  width: min(100%, 460px);
+  animation: app-dialog-in 0.16s ease-out;
+}
+
+.app-dialog-message {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.app-dialog .group-dialog-field {
+  margin-top: 4px;
+}
+
+.app-dialog .group-dialog-field input {
+  padding: 11px 12px;
+  font-size: 13px;
+}
+
+@keyframes app-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 /* Graph */.graph-intro {

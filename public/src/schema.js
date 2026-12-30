@@ -250,8 +250,7 @@ const validateTrainGroup = (group, index, network, sectionsById, stationIds) => 
 export const validateNetwork = (value) => {
   assert(isPlainObject(value), 'Network must be an object');
   assert(isNonEmptyString(value.name), 'Network requires a non-empty name');
-  assert(Array.isArray(value.stations) && value.stations.length >= 1,
-    'Network must contain at least 1 station');
+  assert(Array.isArray(value.stations), 'Network stations must be an array');
   assert(Array.isArray(value.sections), 'Network sections must be an array');
   assert(Array.isArray(value.trainGroups), 'Network trainGroups must be an array');
 

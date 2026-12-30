@@ -165,14 +165,51 @@
  */
 
 /**
+ * @typedef {object} NetworkSummary
+ * @property {string} slug
+ * @property {string} name
+ * @property {number} stationCount
+ * @property {number} sectionCount
+ * @property {number} trainGroupCount
+ */
+
+/**
+ * Shared prompt/confirm modal state used on the home and workspace pages.
+ * @typedef {object} AppDialog
+ * @property {'prompt' | 'confirm'} kind
+ * @property {string} action
+ * @property {string} title
+ * @property {string} [message]
+ * @property {string} [label]
+ * @property {string} [value]
+ * @property {string} [placeholder]
+ * @property {string} [emptyError]
+ * @property {string} [confirmLabel]
+ * @property {boolean} [danger]
+ * @property {string} [error]
+ * @property {string} [targetId]
+ */
+
+/**
  * @typedef {object} ErrorState
  * @property {'error'} page
  * @property {string} error
  */
 
 /**
+ * @typedef {object} HomeState
+ * @property {'home'} page
+ * @property {boolean} loading
+ * @property {boolean} pending
+ * @property {NetworkSummary[]} networks
+ * @property {string} error
+ * @property {AppDialog | null} dialog
+ */
+
+/**
  * @typedef {object} WorkspaceState
  * @property {'workspace'} page
+ * @property {string} networkSlug
  * @property {'infrastructure' | 'timetable' | 'graph' | 'map'} view
  * @property {Network | null} network
  * @property {string | null} selectedTrainGroupId
@@ -180,6 +217,7 @@
  * @property {string} saveStatus
  * @property {boolean} saveError
  * @property {Toast | null} toast
+ * @property {AppDialog | null} dialog
  * @property {boolean} groupDialogOpen
  * @property {string} groupDialogError
  * @property {PathLeg[] | null} groupDialogRoute
@@ -197,7 +235,7 @@
  * @property {string} sectionDialogError
  */
 
-/** @typedef {WorkspaceState | ErrorState} AppState */
+/** @typedef {WorkspaceState | HomeState | ErrorState} AppState */
 
 /** @typedef {WorkspaceState & { network: Network }} WorkspaceViewState */
 

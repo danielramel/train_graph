@@ -6,7 +6,7 @@
 - Tests live in `tests/*.test.js` and use the built-in `node:test` and `node:assert/strict`.
 - Test only pure, Node-importable modules: `domain.js`, `runningTime.js`, `schema.js`, `validation.js`, `utils.js`, `networkMap.js` calculations. Do NOT add browser/DOM/e2e tests or any testing framework/dependency unless explicitly requested.
 - Never weaken, skip, or delete a failing test just to make the suite pass. If an expectation is genuinely wrong, fix it based on the documented behavior and explain why.
-- Do NOT edit `network.json` by hand unless the user explicitly asks for a persisted-data change. Prefer domain logic/tests, or use the `add-line-network` skill.
+- Do NOT edit `networks/*.json` by hand unless the user explicitly asks for a persisted-data change. Prefer domain logic/tests, or use the `add-line-network` skill.
 - Render through `patchRoot(root, renderApp(state))`; never replace `#app` with `root.innerHTML`.
 - Save failures keep the dirty network in memory and set the status to `Save failed`; do not mark a failed save as saved.
 
@@ -22,10 +22,10 @@
 
 ## Architecture
 
-- `server.js` — static file server, `GET`/`PUT /api/network`, `validateNetwork` at the API boundary, atomic temp-file + rename persistence.
-- `public/src/api.js` — `fetchNetwork` / `saveNetwork`; validates responses with `validateNetwork`.
-- `public/src/main.js` — browser controller (`createApp`): routing via `?view=infrastructure|timetable|graph|map`, closure state, delegated `click`/`change`/`submit` handlers, `updateNetwork` mutation wrapper, SVG rendering/caching.
-- `public/src/persistence.js` — 260 ms save debounce, single-flight save queue, cross-tab sync via `BroadcastChannel('railgraph-network-sync')`.
+- `server.js` — static/SPA server, network list/create/duplicate (`GET`/`POST /api/networks`) and per-network (`GET`/`PUT`/`PATCH`/`DELETE /api/networks/:slug`; `PATCH` renames and moves the slug file), `validateNetwork` at the API boundary, atomic temp-file + rename persistence into `networks/<slug>.json`.
+- `public/src/api.js` — `fetchNetworks` / `createNetwork` / `renameNetwork` / `deleteNetwork` / `fetchNetwork(slug)` / `saveNetwork(slug, network)`; validates responses with `validateNetwork`.
+- `public/src/main.js` — browser controller (`createApp`): routing via `/` (network home) and `/<slug>?view=infrastructure|timetable|graph|map`, closure state, delegated `click`/`change`/`submit` handlers, `updateNetwork` mutation wrapper, SVG rendering/caching.
+- `public/src/persistence.js` — 260 ms save debounce, single-flight save queue, slug-scoped cross-tab sync via `BroadcastChannel('railgraph-network-sync')`.
 - `public/src/domain.js` — pure network calculations, route/timetable logic, and network mutations. See exported function index below.
 - `public/src/runningTime.js` — running-time physics and section timing.
 - `public/src/schema.js` — authoritative persisted/API validation and normalization; recomputes canonical timetables via `recalculateTrainTimetable`.
@@ -56,10 +56,11 @@
 
 ## Invariants and conventions
 
+- Every saved network lives in `networks/<slug>.json`, where `<slug>` is `slugify(network.name)`; duplicate names/slugs are rejected. A network may start with zero stations (`stations: []`).
 - Station IDs and section IDs are unique within their collections and must not collide with each other on creation; train group IDs are unique.
 - Sections connect two distinct existing stations, have positive `distanceKm` and `speedKmh`, and `tracks` in 1–4. No duplicate section between the same unordered station pair.
 - `section.lines` is always derived as the intersection of its endpoint stations' `lines` (normalized: trimmed, deduped, order preserved). `updateStation` re-syncs section lines.
-- Routes are simple paths with at least one leg; each leg references an existing section with matching endpoints, and consecutive legs connect. At least one station is required.
+- Routes are simple paths with at least one leg; each leg references an existing section with matching endpoints, and consecutive legs connect.
 - A train group's timetable always has `route.length + 1` rows (one per station). First and last rows have `dwell: 0`; first row has `reserveTime: 0` and `sectionStops: 0`. `reserveTime`, `dwell`, `sectionStops` are non-negative integers; `stops` is boolean; `dwell > 0` implies `stops: true`.
 - `serviceCount` is 1–100, `intervalMinutes` is 1–1440, acceleration/deceleration are >= 0.1 m/s².
 - All timetable arithmetic goes through `recalculateTrainTimetable` in `domain.js`; do not duplicate running-time/timetable logic.
