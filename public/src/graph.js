@@ -37,11 +37,10 @@ export const buildTrainGraph = (network, referenceRoute, trains, options = {}) =
   const sections = geometry.sections;
   const stationDistances = geometry.stationDistances;
   const totalDistance = geometry.totalDistance;
-  const groupIds = [...new Set(trains.map((train) => train.groupId ?? train.id))];
 
-  const series = trains.map((train) => ({
+  const series = trains.map((train, index) => ({
     train,
-    color: TRAIN_COLORS[groupIds.indexOf(train.groupId ?? train.id) % TRAIN_COLORS.length],
+    color: TRAIN_COLORS[index % TRAIN_COLORS.length],
     segments: projectServiceOnRoute(network, referenceRoute, train),
   })).filter(({ segments }) => segments.some((segment) => segment.points.length > 0));
 

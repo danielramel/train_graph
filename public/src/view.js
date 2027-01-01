@@ -15,7 +15,7 @@ import {
   getTrainRouteStations,
   projectTimetableRows,
 } from './domain.js';
-import { getNetworkLines, orderLineStations } from './networkMap.js';
+import { MAP_MODES, getNetworkLines, orderLineStations } from './networkMap.js';
 import {
   DEFAULT_ACCELERATION,
   DEFAULT_DECELERATION,
@@ -1290,9 +1290,10 @@ const renderGraphPanel = (network, selectedTrainGroupId) => {
 
 /**
  * @param {Network} network
+ * @param {WorkspaceViewState} state
  * @returns {string}
  */
-const renderMapPanel = (network) => {
+const renderMapPanel = (network, state) => {
   const lines = getNetworkLines(network);
   if (network.stations.length === 0) {
     return `
@@ -1311,6 +1312,27 @@ const renderMapPanel = (network) => {
       <span class="map-legend-swatch" style="background:${color}"></span>Line ${escapeHtml(label)}
     </span>
   `).join('');
+  const activeMode = MAP_MODES.find((mode) => mode.id === state.mapMode) ?? MAP_MODES[0];
+  const modeOptions = MAP_MODES.map((mode) => `
+    <option value="${mode.id}" ${mode.id === activeMode?.id ? 'selected' : ''}>${escapeHtml(mode.label)}</option>
+  `).join('');
+  const lineLabels = lines.map(({ label }) => label);
+  const activeFocus = lineLabels.includes(state.mapFocusLine)
+    ? state.mapFocusLine
+    : lineLabels[0] ?? '';
+  const focusOptions = lines.map(({ label }) => `
+    <option value="${escapeHtml(label)}" ${label === activeFocus ? 'selected' : ''}>Line ${escapeHtml(label)}</option>
+  `).join('');
+  const focusField = activeMode?.id === 'line-filter' && lines.length > 0
+    ? `
+      <label class="train-route-field map-mode-field">
+        <span>HIGHLIGHT LINE</span>
+        <select data-map-field="focusLine" aria-label="Highlighted line">
+          ${focusOptions}
+        </select>
+      </label>
+    `
+    : '';
 
   return `
     <section class="view-panel">
@@ -1320,8 +1342,18 @@ const renderMapPanel = (network) => {
           <h2>Network map</h2>
           <p>${network.stations.length} stations · ${network.sections.length} sections</p>
         </div>
-        ${legendMarkup ? `<div class="legend">${legendMarkup}</div>` : ''}
+        <div class="graph-actions map-actions">
+          <label class="train-route-field map-mode-field">
+            <span>MAP STYLE</span>
+            <select data-map-field="mapMode" aria-label="Network map style">
+              ${modeOptions}
+            </select>
+          </label>
+          ${focusField}
+          ${legendMarkup ? `<div class="legend">${legendMarkup}</div>` : ''}
+        </div>
       </div>
+      <p class="map-mode-description">${escapeHtml(activeMode?.description ?? '')}</p>
       <div class="graph-card map-card">
         <div class="map-wrap">
           <svg id="network-map" role="img" aria-label="Network map"></svg>
@@ -1365,7 +1397,7 @@ const renderWorkspace = (state) => {
       ? renderTimetablePanel(network, selectedTrainGroupId, state)
       : view === 'graph'
         ? renderGraphPanel(network, selectedTrainGroupId)
-        : renderMapPanel(network);
+        : renderMapPanel(network, state);
 
   return `
     <div class="app-shell${view === 'graph' ? ' graph-view' : ''}">

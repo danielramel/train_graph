@@ -41,7 +41,7 @@ Detailed companion to `AGENTS.md` for state, render, save, and calculation paths
 
 - `updateGraphSvg` in `main.js` renders the train graph into `#train-chart` using `buildTrainGraph(network, referenceRoute, expandedServices, { height })`.
 - It reuses the previous SVG unless the SVG element, network reference, reference train group ID, or measured container height changed. Height is measured from `.chart-wrap` and observed with a `ResizeObserver`.
-- `updateMapSvg` renders `#network-map` using `buildNetworkMap(network)` and caches by SVG element + network reference.
+- `updateMapSvg` renders `#network-map` using `buildNetworkMap(network, { mode, focusLine })` and caches by SVG element + network reference + map mode + focused line. The map toolbar selects between the baseline row map and seven duplicate-station strategies (`MAP_MODES` in `networkMap.js`), defaulting to the single-canonical-node map, including a duplicate-name audit (`findDuplicateStations`).
 - `view.js` includes empty SVG containers and controls; graph/map builders in `graph.js`/`networkMap.js` return `{ width, height, viewBox, markup }` and are pure.
 
 ## Validation boundary

@@ -207,12 +207,18 @@
  */
 
 /**
+ * @typedef {'current' | 'single-label' | 'transfer-columns' | 'owning-edges' | 'canonical-node' | 'topology' | 'line-filter' | 'duplicate-audit'} MapMode
+ */
+
+/**
  * @typedef {object} WorkspaceState
  * @property {'workspace'} page
  * @property {string} networkSlug
  * @property {'infrastructure' | 'timetable' | 'graph' | 'map'} view
  * @property {Network | null} network
  * @property {string | null} selectedTrainGroupId
+ * @property {MapMode} mapMode
+ * @property {string} mapFocusLine
  * @property {boolean} loading
  * @property {string} saveStatus
  * @property {boolean} saveError

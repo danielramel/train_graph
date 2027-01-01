@@ -31,7 +31,7 @@ import { createPersistence } from './persistence.js';
 import { createId, formatTime, parseTime, slugify } from './utils.js';
 import { renderApp } from './view.js';
 import { buildTrainGraph } from './graph.js';
-import { buildNetworkMap } from './networkMap.js';
+import { DEFAULT_MAP_MODE, MAP_MODES, buildNetworkMap } from './networkMap.js';
 import { MAX_GROUP_INTERVAL_MINUTES, MAX_GROUP_SERVICES } from './constants.js';
 import {
   isNonEmptyString,
@@ -45,6 +45,7 @@ import {
 /** @typedef {import('./types.js').AppDialog} AppDialog */
 /** @typedef {import('./types.js').AppState} AppState */
 /** @typedef {import('./types.js').HomeState} HomeState */
+/** @typedef {import('./types.js').MapMode} MapMode */
 /** @typedef {import('./types.js').Network} Network */
 /** @typedef {import('./types.js').PathLeg} PathLeg */
 /** @typedef {import('./types.js').SectionPatch} SectionPatch */
@@ -133,6 +134,8 @@ const createEmptyWorkspaceState = (networkSlug, view) => ({
   view,
   network: null,
   selectedTrainGroupId: null,
+  mapMode: DEFAULT_MAP_MODE,
+  mapFocusLine: '',
   loading: true,
   saveStatus: 'Saved',
   saveError: false,
@@ -316,7 +319,7 @@ const createApp = (root) => {
   let graphObservedWrap = null;
   /** @type {{ svg: SVGSVGElement, network: Network, referenceGroupId: string, height: number } | null} */
   let renderedGraph = null;
-  /** @type {{ svg: SVGSVGElement, network: Network } | null} */
+  /** @type {{ svg: SVGSVGElement, network: Network, mode: MapMode, focusLine: string } | null} */
   let renderedMap = null;
 
   const updateGraphSvg = () => {
@@ -402,17 +405,27 @@ const createApp = (root) => {
       renderedMap
       && renderedMap.svg === svg
       && renderedMap.network === current.network
+      && renderedMap.mode === current.mapMode
+      && renderedMap.focusLine === current.mapFocusLine
       && svg.childNodes.length > 0
     ) {
       return;
     }
 
-    const map = buildNetworkMap(current.network);
+    const map = buildNetworkMap(current.network, {
+      mode: current.mapMode,
+      focusLine: current.mapFocusLine,
+    });
     svg.setAttribute('width', String(map.width));
     svg.setAttribute('height', String(map.height));
     svg.setAttribute('viewBox', map.viewBox);
     svg.innerHTML = map.markup;
-    renderedMap = { svg, network: current.network };
+    renderedMap = {
+      svg,
+      network: current.network,
+      mode: current.mapMode,
+      focusLine: current.mapFocusLine,
+    };
   };
 
   const renderState = () => {
@@ -1406,6 +1419,17 @@ const createApp = (root) => {
     if (graphSelect instanceof HTMLSelectElement) {
       if (graphSelect.dataset.graphField === 'trainGroupId') {
         patchWorkspaceState({ selectedTrainGroupId: graphSelect.value });
+      }
+      return;
+    }
+
+    const mapSelect = target.closest('[data-map-field]');
+    if (mapSelect instanceof HTMLSelectElement) {
+      if (mapSelect.dataset.mapField === 'mapMode') {
+        const nextMode = MAP_MODES.find((mode) => mode.id === mapSelect.value)?.id;
+        if (nextMode) patchWorkspaceState({ mapMode: nextMode });
+      } else if (mapSelect.dataset.mapField === 'focusLine') {
+        patchWorkspaceState({ mapFocusLine: mapSelect.value });
       }
       return;
     }
